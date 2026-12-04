@@ -1,0 +1,8 @@
+{
+  "name": "HOAhub — Complete HOA Management System",
+  "description": "Mobile-responsive HOA management platform with dues tracking, GCash/Maya/QR PH payments, service request ticketing, announcements, SOA generation, workforce payroll, and tenant-aware AI assistance.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
