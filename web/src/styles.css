@@ -1104,18 +1104,25 @@ table.table {
 
 .login-hero-contact {
   display: flex;
-  flex-direction: column;
-  gap: 18px;
-  max-width: 320px;
-  margin: 0 auto;
+  flex-direction: row;
+  justify-content: space-between;
+  gap: 24px;
+  width: 100%;
   padding-top: 16px;
   border-top: 1px solid var(--border);
+  margin-top: 50px;
 }
 
 .login-hero-contact > div {
   display: flex;
   flex-direction: column;
   gap: 5px;
+  text-align: left;
+}
+
+.login-hero-contact > div:last-child {
+  align-items: flex-end;
+  text-align: right;
 }
 
 .login-hero-contact p {
