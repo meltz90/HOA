@@ -333,14 +333,6 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
               <button type="button" className="btn btn-ghost" onClick={() => setModalOpen(false)}>
                 Cancel
               </button>
-              <button
-                type="submit"
-                form="resource-form"
-                className="btn btn-primary"
-                disabled={saving}
-              >
-                {saving ? 'Saving…' : editing ? 'Save changes' : `Create ${config.singular}`}
-              </button>
             </>
           }
         >
@@ -361,6 +353,18 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
                   }
                 />
               ))}
+            </div>
+            <div className="form-actions">
+              <button type="button" className="btn btn-ghost" onClick={() => setModalOpen(false)}>
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={saving}
+              >
+                {saving ? 'Saving…' : editing ? 'Save changes' : `Create ${config.singular}`}
+              </button>
             </div>
           </form>
         </Modal>

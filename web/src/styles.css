@@ -850,6 +850,19 @@ table.table {
   }
 }
 
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.form-actions .btn-ghost {
+  margin-right: auto;
+}
+
 .field label {
   display: block;
   font-size: 12.5px;
