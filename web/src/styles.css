@@ -657,6 +657,72 @@ textarea {
   }
 }
 
+/* Homeowner dashboard */
+.dashboard-home {
+  /* container */
+}
+
+.dashboard-layout {
+  display: grid;
+  grid-template-columns: 1fr 280px;
+  gap: 26px;
+  align-items: start;
+}
+
+.dashboard-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+.dashboard-big-number {
+  font-size: 32px;
+  font-weight: 800;
+  margin-top: 10px;
+  color: var(--text);
+  letter-spacing: -0.02em;
+}
+
+.dashboard-image {
+  position: sticky;
+  top: 26px;
+}
+
+.dashboard-image-img {
+  width: 100%;
+  height: 360px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  object-fit: cover;
+  box-shadow: var(--shadow);
+}
+
+.dashboard-image-fallback {
+  width: 100%;
+  height: 300px;
+  border-radius: var(--radius);
+  border: 1px dashed var(--border);
+  background: var(--surface-alt);
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+@media (max-width: 980px) {
+  .dashboard-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard-image {
+    position: static;
+  }
+
+  .dashboard-image-img {
+    height: 240px;
+  }
+}
+
 /* Tables */
 .table-toolbar {
   display: flex;
