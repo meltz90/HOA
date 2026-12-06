@@ -21,6 +21,7 @@ export interface PublicConfig {
   primaryColor?: string;
   sidebarColor?: string;
   accentColor?: string;
+  accentTheme?: string;
   logoPreset?: string;
   logoImage?: string;
   loginHeroImage?: string;
@@ -42,6 +43,7 @@ export const DEFAULT_BRANDING: ResolvedBranding = {
   primaryColor: '#0f766e',
   sidebarColor: '#0f172a',
   accentColor: '#14b8a6',
+  accentTheme: 'teal',
   logoPreset: 'shield_house',
   logoImage: '',
   loginHeroImage: '/login-hero.jpg',
@@ -87,13 +89,25 @@ function blend(hex: string, target: number, amount: number): string {
   );
 }
 
+/** Accent theme presets mapped to hex colours. */
+export const ACCENT_THEMES: Record<string, string> = {
+  teal: '#14b8a6',
+  emerald: '#059669',
+  navy: '#1e3a8a',
+  amber: '#d97706',
+};
+
 /** Apply the configured palette to the global CSS variables immediately. */
 export function applyBrandingTheme(config: Partial<PublicConfig>): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   const primary = normalizeHex(config.primaryColor, DEFAULT_BRANDING.primaryColor);
   const sidebar = normalizeHex(config.sidebarColor, DEFAULT_BRANDING.sidebarColor);
-  const accent = normalizeHex(config.accentColor, DEFAULT_BRANDING.accentColor);
+  // When an accent theme is set, it overrides the raw accent colour.
+  let accent = normalizeHex(config.accentColor, DEFAULT_BRANDING.accentColor);
+  if (config.accentTheme && ACCENT_THEMES[config.accentTheme]) {
+    accent = ACCENT_THEMES[config.accentTheme];
+  }
 
   root.style.setProperty('--primary', primary);
   root.style.setProperty('--primary-dark', blend(primary, 0, 0.18));

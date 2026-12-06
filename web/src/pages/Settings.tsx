@@ -7,7 +7,7 @@ import {
 } from 'react';
 import { api, ApiError, uploadFile, fetchDashboardConfigs, saveDashboardConfig } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import { applyBrandingTheme, normalizeHex, useBranding } from '../branding';
+import { applyBrandingTheme, normalizeHex, useBranding, ACCENT_THEMES } from '../branding';
 
 type SettingType =
   | 'text'
@@ -266,8 +266,25 @@ export function Settings() {
       primaryColor: settings.primaryColor || savedBranding.current.primaryColor,
       sidebarColor: settings.sidebarColor || savedBranding.current.sidebarColor,
       accentColor: settings.accentColor || savedBranding.current.accentColor,
+      accentTheme: settings.accentTheme || savedBranding.current.accentTheme,
     });
-  }, [settings.primaryColor, settings.sidebarColor, settings.accentColor, loading]);
+  }, [
+    settings.primaryColor,
+    settings.sidebarColor,
+    settings.accentColor,
+    settings.accentTheme,
+    loading,
+  ]);
+
+  // When the accent theme changes, sync the accent colour to the theme preset.
+  useEffect(() => {
+    if (loading) return;
+    const theme = settings.accentTheme || savedBranding.current.accentTheme;
+    const themeColor = ACCENT_THEMES[theme];
+    if (themeColor && settings.accentColor !== themeColor) {
+      setSettings((current) => ({ ...current, accentColor: themeColor }));
+    }
+  }, [settings.accentTheme, loading]);
 
   // Discard any unsaved preview when leaving the page.
   useEffect(() => {

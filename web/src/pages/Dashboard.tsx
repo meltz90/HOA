@@ -36,6 +36,7 @@ export function Dashboard() {
   );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [now, setNow] = useState(new Date());
 
   useEffect(() => {
     let active = true;
@@ -99,6 +100,12 @@ export function Dashboard() {
     };
   }, [user?.role.name]);
 
+  // Update the clock every second for the dashboard image overlay.
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
   // Build the ordered list of enabled dashboard cards.
   const cards = useMemo(() => {
     const defaults: DashboardCardConfig[] = [
@@ -149,6 +156,10 @@ export function Dashboard() {
           ) : (
             <div className="dashboard-image-fallback">Community Image</div>
           )}
+          <div className="dashboard-image-overlay">
+            <span className="dashboard-image-date">{now.toLocaleDateString('en-PH', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</span>
+            <span className="dashboard-image-time">{now.toLocaleTimeString('en-PH', { hour: '2-digit', minute: '2-digit' })}</span>
+          </div>
         </div>
 
         <div className="dashboard-cards">
