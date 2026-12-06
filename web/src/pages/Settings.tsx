@@ -62,7 +62,6 @@ const LABELS: Record<string, SettingMeta> = {
   monthlyDuesAmount: { label: 'Monthly dues amount', type: 'number' },
   primaryColor: { label: 'Primary color', type: 'color', help: 'Used for buttons and links.' },
   sidebarColor: { label: 'Sidebar color', type: 'color', help: 'Background of the navigation sidebar.' },
-  accentColor: { label: 'Accent color', type: 'color', help: 'Secondary highlight color.' },
   logoPreset: { label: 'Logo preset', hidden: true },
   logoImage: {
     label: 'System logo',
@@ -109,13 +108,20 @@ const LABELS: Record<string, SettingMeta> = {
 };
 
 const GROUP_TITLES: Record<string, string> = {
-  general: 'General information',
   billing: 'Billing & finance',
   customization: 'System customization',
   smtp: 'SMTP & email alerts',
 };
 
 const GROUP_ORDER = ['billing', 'customization', 'smtp'];
+
+// Keys that should never render in the Settings UI (legacy/unused fields).
+const HIDDEN_KEYS = [
+  'accentColor',
+  'accentTheme',
+  'brandSubtitle',
+  'documentCategories',
+];
 
 /** Dashboard cards available for role-based customization. */
 const DASHBOARD_CARDS: Array<{ id: string; label: string; hint: string }> = [
@@ -493,6 +499,7 @@ export function Settings() {
               <div className="form-grid">
                 {keys
                   .filter((key) => !LABELS[key]?.hidden)
+                  .filter((key) => !HIDDEN_KEYS.includes(key))
                   .map((key) => {
                     const meta = LABELS[key] ?? { label: key };
                     const value = settings[key] ?? '';
