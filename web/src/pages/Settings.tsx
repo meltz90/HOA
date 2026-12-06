@@ -7,7 +7,7 @@ import {
 } from 'react';
 import { api, ApiError, uploadFile, fetchDashboardConfigs, saveDashboardConfig } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import { applyBrandingTheme, normalizeHex, useBranding, ACCENT_THEMES } from '../branding';
+import { applyBrandingTheme, normalizeHex, useBranding } from '../branding';
 
 type SettingType =
   | 'text'
@@ -58,14 +58,8 @@ const LABELS: Record<string, SettingMeta> = {
   hoaName: { label: 'HOA name' },
   subdivisionName: { label: 'Subdivision name' },
   brandName: { label: 'Brand name' },
-  brandSubtitle: { label: 'Brand subtitle' },
   currencySymbol: { label: 'Currency symbol' },
   monthlyDuesAmount: { label: 'Monthly dues amount', type: 'number' },
-  accentTheme: {
-    label: 'Accent theme',
-    type: 'select',
-    options: ['teal', 'emerald', 'navy', 'amber'].map((value) => ({ value, label: value })),
-  },
   primaryColor: { label: 'Primary color', type: 'color', help: 'Used for buttons and links.' },
   sidebarColor: { label: 'Sidebar color', type: 'color', help: 'Background of the navigation sidebar.' },
   accentColor: { label: 'Accent color', type: 'color', help: 'Secondary highlight color.' },
@@ -80,11 +74,6 @@ const LABELS: Record<string, SettingMeta> = {
   gcashMerchantName: { label: 'GCash merchant name' },
   mayaMerchantNumber: { label: 'Maya merchant number' },
   qrPhMerchantId: { label: 'QR PH merchant ID' },
-  documentCategories: {
-    label: 'Document categories',
-    type: 'textarea',
-    help: 'Comma-separated list of document categories.',
-  },
   loginHeroImage: {
     label: 'Login page image',
     type: 'image',
@@ -126,7 +115,7 @@ const GROUP_TITLES: Record<string, string> = {
   smtp: 'SMTP & email alerts',
 };
 
-const GROUP_ORDER = ['general', 'billing', 'customization', 'smtp'];
+const GROUP_ORDER = ['billing', 'customization', 'smtp'];
 
 /** Dashboard cards available for role-based customization. */
 const DASHBOARD_CARDS: Array<{ id: string; label: string; hint: string }> = [
@@ -266,25 +255,13 @@ export function Settings() {
       primaryColor: settings.primaryColor || savedBranding.current.primaryColor,
       sidebarColor: settings.sidebarColor || savedBranding.current.sidebarColor,
       accentColor: settings.accentColor || savedBranding.current.accentColor,
-      accentTheme: settings.accentTheme || savedBranding.current.accentTheme,
     });
   }, [
     settings.primaryColor,
     settings.sidebarColor,
     settings.accentColor,
-    settings.accentTheme,
     loading,
   ]);
-
-  // When the accent theme changes, sync the accent colour to the theme preset.
-  useEffect(() => {
-    if (loading) return;
-    const theme = settings.accentTheme || savedBranding.current.accentTheme;
-    const themeColor = ACCENT_THEMES[theme];
-    if (themeColor && settings.accentColor !== themeColor) {
-      setSettings((current) => ({ ...current, accentColor: themeColor }));
-    }
-  }, [settings.accentTheme, loading]);
 
   // Discard any unsaved preview when leaving the page.
   useEffect(() => {
@@ -482,7 +459,9 @@ export function Settings() {
       {groupEntries.length === 0 ? (
         <div className="card card-pad empty">No settings have been configured yet.</div>
       ) : (
-        groupEntries.map(([group, keys]) => {
+        groupEntries
+          .filter(([group]) => group !== 'general')
+          .map(([group, keys]) => {
           const status = groupStatus[group];
           return (
             <form

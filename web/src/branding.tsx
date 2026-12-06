@@ -103,11 +103,7 @@ export function applyBrandingTheme(config: Partial<PublicConfig>): void {
   const root = document.documentElement;
   const primary = normalizeHex(config.primaryColor, DEFAULT_BRANDING.primaryColor);
   const sidebar = normalizeHex(config.sidebarColor, DEFAULT_BRANDING.sidebarColor);
-  // When an accent theme is set, it overrides the raw accent colour.
-  let accent = normalizeHex(config.accentColor, DEFAULT_BRANDING.accentColor);
-  if (config.accentTheme && ACCENT_THEMES[config.accentTheme]) {
-    accent = ACCENT_THEMES[config.accentTheme];
-  }
+  const accent = normalizeHex(config.accentColor, DEFAULT_BRANDING.accentColor);
 
   root.style.setProperty('--primary', primary);
   root.style.setProperty('--primary-dark', blend(primary, 0, 0.18));
