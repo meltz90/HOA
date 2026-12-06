@@ -1104,9 +1104,8 @@ table.table {
 
 .login-hero-contact {
   display: flex;
-  flex-direction: row;
-  justify-content: space-between;
-  gap: 24px;
+  flex-direction: column;
+  gap: 18px;
   width: 100%;
   padding-top: 16px;
   border-top: 1px solid var(--border);
@@ -1117,12 +1116,8 @@ table.table {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  text-align: left;
-}
-
-.login-hero-contact > div:last-child {
-  align-items: flex-end;
-  text-align: right;
+  align-items: center;
+  text-align: center;
 }
 
 .login-hero-contact p {
