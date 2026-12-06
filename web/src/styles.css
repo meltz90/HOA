@@ -1108,7 +1108,6 @@ table.table {
   gap: 18px;
   width: 100%;
   padding-top: 16px;
-  border-top: 1px solid var(--border);
   margin-top: 50px;
 }
 
