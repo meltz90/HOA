@@ -1,0 +1,16 @@
+services:
+  db:
+    image: postgres:16
+    container_name: hoa-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: hoa
+      POSTGRES_PASSWORD: hoa
+      POSTGRES_DB: hoa
+    ports:
+      - "5432:5432"
+    volumes:
+      - hoa_pgdata:/var/lib/postgresql/data
+
+volumes:
+  hoa_pgdata:

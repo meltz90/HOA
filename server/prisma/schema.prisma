@@ -1,0 +1,251 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  firstName    String
+  lastName     String
+  phone        String?
+  status       String   @default("ACTIVE")
+  roleId       String
+  role         Role     @relation(fields: [roleId], references: [id])
+  resident     Resident?
+  documents    Document[]     @relation("UploadedBy")
+  announcements Announcement[] @relation("PublishedBy")
+  violations   Violation[]    @relation("ReportedBy")
+  workOrders   WorkOrder[]    @relation("AssignedTo")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  permissions String[]
+  isSystem    Boolean  @default(false)
+  users       User[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Property {
+  id         String   @id @default(cuid())
+  code       String   @unique
+  block      String?
+  lot        String?
+  address    String
+  type       String   @default("HOUSE")
+  status     String   @default("OCCUPIED")
+  residents  Resident[]
+  invoices   Invoice[]
+  violations Violation[]
+  workOrders WorkOrder[]
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model Resident {
+  id         String   @id @default(cuid())
+  firstName  String
+  lastName   String
+  email      String?
+  phone      String?
+  type       String   @default("OWNER")
+  status     String   @default("ACTIVE")
+  propertyId String
+  property   Property @relation(fields: [propertyId], references: [id])
+  userId     String?  @unique
+  user       User?    @relation(fields: [userId], references: [id])
+  reservations Reservation[]
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model Assessment {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  amount      Float
+  dueDate     DateTime
+  period      String?
+  status      String   @default("ACTIVE")
+  invoices    Invoice[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Invoice {
+  id           String   @id @default(cuid())
+  number       String   @unique
+  propertyId   String
+  property     Property @relation(fields: [propertyId], references: [id])
+  assessmentId String?
+  assessment   Assessment? @relation(fields: [assessmentId], references: [id])
+  amount       Float
+  balance      Float
+  dueDate      DateTime
+  status       String   @default("UNPAID")
+  payments     Payment[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Payment {
+  id        String   @id @default(cuid())
+  orNumber  String?
+  invoiceId String
+  invoice   Invoice  @relation(fields: [invoiceId], references: [id])
+  amount    Float
+  category  String   @default("Monthly Dues")
+  period    String?
+  method    String   @default("Cash / Check")
+  reference String?
+  paidAt    DateTime @default(now())
+  status    String   @default("COMPLETED")
+  createdAt DateTime @default(now())
+}
+
+model Expense {
+  id          String   @id @default(cuid())
+  category    String
+  vendor      String?
+  amount      Float
+  date        DateTime @default(now())
+  description String?
+  status      String   @default("PAID")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Violation {
+  id           String   @id @default(cuid())
+  propertyId   String
+  property     Property @relation(fields: [propertyId], references: [id])
+  reportedById String?
+  reportedBy   User?    @relation("ReportedBy", fields: [reportedById], references: [id])
+  type         String
+  description  String
+  status       String   @default("OPEN")
+  fineAmount   Float    @default(0)
+  issuedAt     DateTime @default(now())
+  resolvedAt   DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model WorkOrder {
+  id           String   @id @default(cuid())
+  title        String
+  description  String?
+  category     String   @default("General")
+  propertyId   String?
+  property     Property? @relation(fields: [propertyId], references: [id])
+  priority     String   @default("MEDIUM")
+  status       String   @default("OPEN")
+  assignedToId String?
+  assignedTo   User?    @relation("AssignedTo", fields: [assignedToId], references: [id])
+  adminNotes   String?
+  cost         Float    @default(0)
+  completedAt  DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Amenity {
+  id           String   @id @default(cuid())
+  name         String   @unique
+  description  String?
+  capacity     Int      @default(0)
+  fee          Float    @default(0)
+  status       String   @default("AVAILABLE")
+  reservations Reservation[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Reservation {
+  id         String   @id @default(cuid())
+  amenityId  String
+  amenity    Amenity  @relation(fields: [amenityId], references: [id])
+  residentId String
+  resident   Resident @relation(fields: [residentId], references: [id])
+  startTime  DateTime
+  endTime    DateTime
+  status     String   @default("PENDING")
+  fee        Float    @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model Document {
+  id           String   @id @default(cuid())
+  title        String
+  category     String   @default("OTHER")
+  fileUrl      String
+  description  String?
+  uploadedById String?
+  uploadedBy   User?    @relation("UploadedBy", fields: [uploadedById], references: [id])
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Announcement {
+  id            String   @id @default(cuid())
+  title         String
+  summary       String?
+  body          String
+  category      String   @default("Community Update")
+  audience      String   @default("ALL")
+  pinned        Boolean  @default(false)
+  status        String   @default("DRAFT")
+  publishedById String?
+  publishedBy   User?    @relation("PublishedBy", fields: [publishedById], references: [id])
+  publishedAt   DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model WorkforceRecord {
+  id                   String   @id @default(cuid())
+  employeeName         String
+  role                 String
+  shift                String?
+  timeIn               DateTime?
+  timeOut              DateTime?
+  attendanceStatus     String   @default("ON_DUTY")
+  daysWorked           Int      @default(0)
+  dailyRate            Float    @default(0)
+  cashAdvanceDeduction Float    @default(0)
+  netPay               Float    @default(0)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
+model Meeting {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  scheduledAt DateTime
+  location    String?
+  status      String   @default("SCHEDULED")
+  minutes     String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Setting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  group     String   @default("general")
+  updatedAt DateTime @updatedAt
+}
