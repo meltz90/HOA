@@ -139,17 +139,6 @@ export function Dashboard() {
       </div>
 
       <div className="dashboard-layout">
-        <div className="dashboard-cards">
-          {cards.map((card) => (
-            <div className="card" key={card.id}>
-              <div className="card-pad">
-                <h3 className="card-title">{card.label}</h3>
-                {renderCardContent(card.id)}
-              </div>
-            </div>
-          ))}
-        </div>
-
         <div className="dashboard-image">
           {config.loginHeroImage ? (
             <img
@@ -160,6 +149,17 @@ export function Dashboard() {
           ) : (
             <div className="dashboard-image-fallback">Community Image</div>
           )}
+        </div>
+
+        <div className="dashboard-cards">
+          {cards.map((card) => (
+            <div className="card" key={card.id}>
+              <div className="card-pad">
+                <h3 className="card-title">{card.label}</h3>
+                {renderCardContent(card.id)}
+              </div>
+            </div>
+          ))}
         </div>
       </div>
     </div>

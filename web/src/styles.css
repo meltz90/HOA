@@ -664,12 +664,13 @@ textarea {
 
 .dashboard-layout {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: repeat(2, 1fr);
   gap: 26px;
   align-items: start;
 }
 
 .dashboard-cards {
+  grid-column: 1 / -1;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 16px;
@@ -684,7 +685,7 @@ textarea {
 }
 
 .dashboard-image {
-  position: static;
+  grid-column: 1 / -1;
   width: 100%;
 }
 
@@ -707,6 +708,16 @@ textarea {
   place-items: center;
   color: var(--text-muted);
   font-size: 14px;
+}
+
+@media (max-width: 980px) {
+  .dashboard-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard-image-img {
+    height: 240px;
+  }
 }
 
 /* Tables */
