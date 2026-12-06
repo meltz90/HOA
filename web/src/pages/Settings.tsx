@@ -113,7 +113,7 @@ const GROUP_TITLES: Record<string, string> = {
   smtp: 'SMTP & email alerts',
 };
 
-const GROUP_ORDER = ['billing', 'customization', 'smtp'];
+const GROUP_ORDER = ['customization', 'billing', 'smtp'];
 
 // Keys that should never render in the Settings UI (legacy/unused fields).
 const HIDDEN_KEYS = [
@@ -500,16 +500,40 @@ export function Settings() {
                 {keys
                   .filter((key) => !LABELS[key]?.hidden)
                   .filter((key) => !HIDDEN_KEYS.includes(key))
-                  .map((key) => {
+                  .flatMap((key) => {
                     const meta = LABELS[key] ?? { label: key };
                     const value = settings[key] ?? '';
                     const setValue = (next: string) =>
                       setSettings((current) => ({ ...current, [key]: next }));
 
-                    if (meta.type === 'image') {
-                      return (
-                        <div className="field span-2" key={key}>
-                          <label htmlFor={`setting-${key}`}>{meta.label}</label>
+                    const common = {
+                      id: `setting-${key}`,
+                      value,
+                      disabled: !canManage,
+                      onChange: (
+                        event: ChangeEvent<
+                          HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+                        >,
+                      ) => setValue(event.target.value),
+                    };
+
+                    // Section header before payment gateway fields
+                    const isPaymentGateway = key === 'gcashMerchantNumber';
+
+                    const fieldElement = (
+                      <div className={`field ${meta.type === 'textarea' ? 'span-2' : ''}`} key={key}>
+                        <label htmlFor={`setting-${key}`}>{meta.label}</label>
+                        {meta.type === 'textarea' ? (
+                          <textarea {...common} />
+                        ) : meta.type === 'select' ? (
+                          <select {...common}>
+                            {(meta.options ?? []).map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                        ) : meta.type === 'image' ? (
                           <ImageUpload
                             id={`setting-${key}`}
                             value={value}
@@ -517,15 +541,7 @@ export function Settings() {
                             contain={key === 'logoImage'}
                             onChange={setValue}
                           />
-                          {meta.help ? <div className="field-help">{meta.help}</div> : null}
-                        </div>
-                      );
-                    }
-
-                    if (meta.type === 'color') {
-                      return (
-                        <div className="field" key={key}>
-                          <label htmlFor={`setting-${key}`}>{meta.label}</label>
+                        ) : meta.type === 'color' ? (
                           <div className="color-input">
                             <input
                               id={`setting-${key}`}
@@ -543,38 +559,6 @@ export function Settings() {
                               onChange={(event) => setValue(event.target.value)}
                             />
                           </div>
-                          {meta.help ? <div className="field-help">{meta.help}</div> : null}
-                        </div>
-                      );
-                    }
-
-                    const common = {
-                      id: `setting-${key}`,
-                      value,
-                      disabled: !canManage,
-                      onChange: (
-                        event: ChangeEvent<
-                          HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
-                        >,
-                      ) => setValue(event.target.value),
-                    };
-
-                    return (
-                      <div
-                        className={`field ${meta.type === 'textarea' ? 'span-2' : ''}`}
-                        key={key}
-                      >
-                        <label htmlFor={`setting-${key}`}>{meta.label}</label>
-                        {meta.type === 'textarea' ? (
-                          <textarea {...common} />
-                        ) : meta.type === 'select' ? (
-                          <select {...common}>
-                            {(meta.options ?? []).map((option) => (
-                              <option key={option.value} value={option.value}>
-                                {option.label}
-                              </option>
-                            ))}
-                          </select>
                         ) : (
                           <input
                             {...common}
@@ -592,6 +576,16 @@ export function Settings() {
                         {meta.help ? <div className="field-help">{meta.help}</div> : null}
                       </div>
                     );
+
+                    if (isPaymentGateway) {
+                      return [
+                        <div className="field span-2 payment-section-header" key={`section-${key}`}>
+                          <span className="section-subtitle">Payment Gateway</span>
+                        </div>,
+                        fieldElement,
+                      ];
+                    }
+                    return fieldElement;
                   })}
               </div>
             </form>
