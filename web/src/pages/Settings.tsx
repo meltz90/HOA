@@ -58,7 +58,6 @@ const LABELS: Record<string, SettingMeta> = {
   hoaName: { label: 'HOA name' },
   brandName: { label: 'Brand name' },
   currencySymbol: { label: 'Currency symbol' },
-  monthlyDuesAmount: { label: 'Monthly dues amount', type: 'number' },
   primaryColor: { label: 'Primary color', type: 'color', help: 'Used for buttons and links.' },
   sidebarColor: { label: 'Sidebar color', type: 'color', help: 'Background of the navigation sidebar.' },
   logoPreset: { label: 'Logo preset', hidden: true },
@@ -500,10 +499,23 @@ export function Settings() {
                   .filter((key) => !LABELS[key]?.hidden)
                   .filter((key) => !HIDDEN_KEYS.includes(key))
                   .sort((a, b) => {
-                    // Image branding fields first (above payment gateway)
-                    const imageKeys = ['logoImage', 'loginHeroImage', 'officeAddress', 'primaryColor', 'sidebarColor'];
-                    const ai = imageKeys.indexOf(a);
-                    const bi = imageKeys.indexOf(b);
+                    // Custom order for customization group keys
+                    const order = [
+                      'logoImage',
+                      'loginHeroImage',
+                      'officeAddress',
+                      'primaryColor',
+                      'sidebarColor',
+                      'brandName',
+                      'currencySymbol',
+                      'hoaName',
+                      'gcashMerchantNumber', // triggers Payment Gateway header
+                      'gcashMerchantName',   // below Payment Gateway
+                      'mayaMerchantNumber',
+                      'qrPhMerchantId',
+                    ];
+                    const ai = order.indexOf(a);
+                    const bi = order.indexOf(b);
                     if (ai !== -1 && bi !== -1) return ai - bi;
                     if (ai !== -1) return -1;
                     if (bi !== -1) return 1;
