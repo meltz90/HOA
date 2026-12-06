@@ -56,7 +56,7 @@ const LABELS: Record<string, SettingMeta> = {
 
   hoaName: { label: 'HOA name' },
   brandName: { label: 'Brand name' },
-  currencySymbol: { label: 'Currency symbol' },
+  currencySymbol: { label: 'Currency symbol', hidden: true },
   primaryColor: { label: 'Primary color', type: 'color', help: 'Used for buttons and links.' },
   sidebarColor: { label: 'Sidebar color', type: 'color', help: 'Background of the navigation sidebar.' },
   logoPreset: { label: 'Logo preset', hidden: true },

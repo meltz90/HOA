@@ -1,6 +1,13 @@
 import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { prisma } from './lib/prisma.js';
+import { backfillHomeownerProperties } from './lib/homeownerAssignments.js';
+
+backfillHomeownerProperties()
+  .then((count) => {
+    if (count > 0) console.log(`Backfilled ${count} homeowner property assignment(s)`);
+  })
+  .catch((error) => console.error('Homeowner property backfill failed:', error));
 
 const app = createApp();
 

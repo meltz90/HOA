@@ -1,9 +1,26 @@
 import { Router } from 'express';
 import { createCrudRouter } from '../lib/crud.js';
+import { prisma } from '../lib/prisma.js';
+import {
+  ownInvoiceWhere,
+  ownPropertyRecordWhere,
+  ownReservationWhere,
+  ownResidentWhere,
+} from '../lib/homeownerScope.js';
 
 const router = Router();
 
 const userSelect = { id: true, firstName: true, lastName: true, email: true } as const;
+
+/** Keeps the junction table in sync with the legacy primary property pointer. */
+async function syncPrimaryAssignment(residentId: string, propertyId: string) {
+  if (!residentId || !propertyId) return;
+  await prisma.homeownerProperty.upsert({
+    where: { residentId_propertyId: { residentId, propertyId } },
+    update: { assignmentStatus: 'ACTIVE' },
+    create: { residentId, propertyId },
+  });
+}
 
 router.use(
   '/properties',
@@ -22,10 +39,11 @@ router.use(
   createCrudRouter({
     model: 'resident',
     readPermission: 'residents.view',
-    searchFields: ['firstName', 'lastName', 'email', 'phone'],
+    searchFields: ['firstName', 'middleName', 'lastName', 'email', 'phone', 'homeownerCode'],
     filterFields: ['propertyId', 'status', 'type'],
     allowedFields: [
       'firstName',
+      'middleName',
       'lastName',
       'email',
       'phone',
@@ -34,21 +52,43 @@ router.use(
       'propertyId',
       'userId',
     ],
-    include: { property: { select: { id: true, code: true, address: true } } },
-  }),
-);
-
-router.use(
-  '/assessments',
-  createCrudRouter({
-    model: 'assessment',
-    readPermission: 'billing.view',
-    searchFields: ['title', 'period', 'description'],
-    filterFields: ['status', 'period'],
-    allowedFields: ['title', 'description', 'amount', 'dueDate', 'period', 'status'],
-    transformCreate: (data) => ({ ...data, amount: Number(data.amount) || 0 }),
-    transformUpdate: (data) =>
-      data.amount === undefined ? data : { ...data, amount: Number(data.amount) || 0 },
+    include: {
+      property: { select: { id: true, code: true, address: true, block: true, lot: true } },
+      user: { select: { id: true, email: true, status: true } },
+      homeownerProperties: {
+        include: {
+          property: {
+            select: {
+              id: true,
+              code: true,
+              block: true,
+              lot: true,
+              address: true,
+              status: true,
+            },
+          },
+        },
+        orderBy: { assignedDate: 'asc' },
+      },
+    },
+    scopeWhere: ownResidentWhere,
+    afterCreate: async (record) => {
+      await syncPrimaryAssignment(record.id as string, record.propertyId as string);
+    },
+    afterUpdate: async (record) => {
+      await syncPrimaryAssignment(record.id as string, record.propertyId as string);
+    },
+    afterDelete: async (record) => {
+      const userId = record.userId as string | null;
+      if (!userId) return;
+      try {
+        await prisma.user.delete({ where: { id: userId } });
+      } catch {
+        await prisma.user
+          .update({ where: { id: userId }, data: { status: 'INACTIVE' } })
+          .catch(() => {});
+      }
+    },
   }),
 );
 
@@ -58,11 +98,11 @@ router.use(
     model: 'invoice',
     readPermission: 'billing.view',
     searchFields: ['number'],
-    filterFields: ['propertyId', 'status', 'assessmentId'],
-    allowedFields: ['number', 'propertyId', 'assessmentId', 'amount', 'balance', 'dueDate', 'status'],
+    filterFields: ['propertyId', 'status'],
+    allowedFields: ['number', 'propertyId', 'amount', 'balance', 'dueDate', 'status'],
+    scopeWhere: ownInvoiceWhere,
     include: {
       property: { select: { id: true, code: true, address: true } },
-      assessment: { select: { id: true, title: true } },
       payments: { orderBy: { paidAt: 'desc' } },
     },
     transformCreate: (data) => {
@@ -113,6 +153,7 @@ router.use(
       'issuedAt',
       'resolvedAt',
     ],
+    scopeWhere: ownPropertyRecordWhere,
     include: {
       property: { select: { id: true, code: true, address: true } },
       reportedBy: { select: userSelect },
@@ -152,6 +193,7 @@ router.use(
       'cost',
       'completedAt',
     ],
+    scopeWhere: ownPropertyRecordWhere,
     include: {
       property: { select: { id: true, code: true, address: true } },
       assignedTo: { select: userSelect },
@@ -196,6 +238,7 @@ router.use(
     searchFields: ['status'],
     filterFields: ['amenityId', 'residentId', 'status'],
     allowedFields: ['amenityId', 'residentId', 'startTime', 'endTime', 'status', 'fee'],
+    scopeWhere: ownReservationWhere,
     include: {
       amenity: { select: { id: true, name: true } },
       resident: { select: { id: true, firstName: true, lastName: true } },

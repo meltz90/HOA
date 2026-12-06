@@ -17,10 +17,13 @@ export interface CrudConfig {
   allowedFields: string[];
   include?: Record<string, unknown>;
   orderBy?: Record<string, unknown>;
+  /** Extra where-clause applied to reads (and guarded writes) for this request. */
+  scopeWhere?: (req: Request) => Record<string, unknown> | null;
   transformCreate?: (data: Record<string, unknown>, req: Request) => Record<string, unknown>;
   transformUpdate?: (data: Record<string, unknown>, req: Request) => Record<string, unknown>;
   afterCreate?: (record: Record<string, unknown>, req: Request) => Promise<void>;
   afterUpdate?: (record: Record<string, unknown>, req: Request) => Promise<void>;
+  afterDelete?: (record: Record<string, unknown>, req: Request) => Promise<void>;
 }
 
 function pick(data: Record<string, unknown>, fields: string[]): Record<string, unknown> {
@@ -81,18 +84,21 @@ export function createCrudRouter(config: CrudConfig): Router {
         if (query[field]) where[field] = query[field];
       }
 
+      const scope = config.scopeWhere?.(req) ?? null;
+      const scopedWhere = scope ? { AND: [where, scope] } : where;
+
       const page = Math.max(Number(rawPage) || 1, 1);
       const pageSize = Math.min(Math.max(Number(rawPageSize) || 100, 1), 500);
 
       const [items, total] = await Promise.all([
         delegate().findMany({
-          where,
+          where: scopedWhere,
           include: config.include,
           orderBy: config.orderBy ?? { createdAt: 'desc' },
           take: pageSize,
           skip: (page - 1) * pageSize,
         }),
-        delegate().count({ where }),
+        delegate().count({ where: scopedWhere }),
       ]);
 
       res.json({ items, total, page, pageSize });
@@ -103,10 +109,16 @@ export function createCrudRouter(config: CrudConfig): Router {
     '/:id',
     requirePermission(config.readPermission),
     asyncHandler(async (req, res) => {
-      const item = await delegate().findUnique({
-        where: { id: req.params.id },
-        include: config.include,
-      });
+      const scope = config.scopeWhere?.(req) ?? null;
+      const item = scope
+        ? await delegate().findFirst({
+            where: { AND: [{ id: req.params.id }, scope] },
+            include: config.include,
+          })
+        : await delegate().findUnique({
+            where: { id: req.params.id },
+            include: config.include,
+          });
       if (!item) return res.status(404).json({ message: 'Not found' });
       return res.json(item);
     }),
@@ -129,6 +141,13 @@ export function createCrudRouter(config: CrudConfig): Router {
     '/:id',
     requirePermission(writePermission),
     asyncHandler(async (req, res) => {
+      const scope = config.scopeWhere?.(req) ?? null;
+      if (scope) {
+        const existing = await delegate().findFirst({
+          where: { AND: [{ id: req.params.id }, scope] },
+        });
+        if (!existing) return res.status(404).json({ message: 'Not found' });
+      }
       let data = pick(req.body ?? {}, config.allowedFields);
       if (config.transformUpdate) data = config.transformUpdate(data, req);
       data = normalizeDates(data);
@@ -146,7 +165,15 @@ export function createCrudRouter(config: CrudConfig): Router {
     '/:id',
     requirePermission(writePermission),
     asyncHandler(async (req, res) => {
-      await delegate().delete({ where: { id: req.params.id } });
+      const scope = config.scopeWhere?.(req) ?? null;
+      if (scope) {
+        const existing = await delegate().findFirst({
+          where: { AND: [{ id: req.params.id }, scope] },
+        });
+        if (!existing) return res.status(404).json({ message: 'Not found' });
+      }
+      const deleted = await delegate().delete({ where: { id: req.params.id } });
+      if (config.afterDelete) await config.afterDelete(deleted, req);
       res.status(204).end();
     }),
   );

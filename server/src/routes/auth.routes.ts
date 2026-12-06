@@ -6,6 +6,7 @@ import { env } from '../config/env.js';
 import { prisma } from '../lib/prisma.js';
 import { authenticate } from '../middleware/auth.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { hashActivationToken } from '../lib/activation.js';
 
 const router = Router();
 
@@ -52,7 +53,16 @@ router.post(
       include: { role: true },
     });
 
-    if (!user || user.status !== 'ACTIVE') {
+    if (!user) {
+      return res.status(401).json({ message: 'Invalid email or password' });
+    }
+    if (user.status === 'PENDING_ACTIVATION') {
+      return res.status(403).json({
+        message:
+          'Your account is pending activation. Open the activation link sent to your email to set your password.',
+      });
+    }
+    if (user.status !== 'ACTIVE') {
       return res.status(401).json({ message: 'Invalid email or password' });
     }
 
@@ -66,6 +76,92 @@ router.post(
     });
 
     return res.json({ token, user: toPublicUser(user) });
+  }),
+);
+
+router.get(
+  '/activation/:token',
+  asyncHandler(async (req, res) => {
+    const user = await prisma.user.findUnique({
+      where: { activationToken: hashActivationToken(req.params.token) },
+      include: {
+        resident: { include: { property: { select: { code: true, address: true } } } },
+      },
+    });
+
+    if (!user) {
+      return res
+        .status(400)
+        .json({ message: 'This activation link is invalid or has already been used.' });
+    }
+    if (!user.activationExpiresAt || user.activationExpiresAt < new Date()) {
+      return res.status(400).json({
+        message:
+          'This activation link has expired. Contact your HOA administrator for a new invitation.',
+      });
+    }
+    if (user.status === 'ACTIVE') {
+      return res.status(400).json({ message: 'This account is already activated. You can sign in.' });
+    }
+
+    return res.json({
+      firstName: user.firstName,
+      lastName: user.lastName,
+      email: user.email,
+      property: user.resident?.property ?? null,
+      expiresAt: user.activationExpiresAt,
+    });
+  }),
+);
+
+const activationSchema = z.object({
+  token: z.string().min(1),
+  password: z.string().min(8, 'Password must be at least 8 characters'),
+});
+
+router.post(
+  '/activate',
+  asyncHandler(async (req, res) => {
+    const parsed = activationSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return res.status(400).json({
+        message: parsed.error.issues[0]?.message ?? 'Enter a valid password',
+      });
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { activationToken: hashActivationToken(parsed.data.token) },
+    });
+    if (!user) {
+      return res
+        .status(400)
+        .json({ message: 'This activation link is invalid or has already been used.' });
+    }
+    if (!user.activationExpiresAt || user.activationExpiresAt < new Date()) {
+      return res.status(400).json({
+        message:
+          'This activation link has expired. Contact your HOA administrator for a new invitation.',
+      });
+    }
+    if (user.status === 'ACTIVE') {
+      return res.status(400).json({ message: 'This account is already activated. You can sign in.' });
+    }
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash: await bcrypt.hash(parsed.data.password, 10),
+        status: 'ACTIVE',
+        activationToken: null,
+        activationExpiresAt: null,
+        emailVerifiedAt: new Date(),
+      },
+    });
+
+    return res.json({
+      message: 'Your account is activated. You can now sign in.',
+      email: user.email,
+    });
   }),
 );
 

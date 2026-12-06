@@ -222,11 +222,11 @@ async function main() {
   for (const r of residentsData) {
     const property = await prisma.property.findUnique({ where: { code: r.propertyCode } });
     if (!property) continue;
-    const existing = await prisma.resident.findFirst({
+    let resident = await prisma.resident.findFirst({
       where: { firstName: r.firstName, lastName: r.lastName, propertyId: property.id },
     });
-    if (!existing) {
-      await prisma.resident.create({
+    if (!resident) {
+      resident = await prisma.resident.create({
         data: {
           firstName: r.firstName,
           lastName: r.lastName,
@@ -236,6 +236,13 @@ async function main() {
         },
       });
     }
+    await prisma.homeownerProperty.upsert({
+      where: {
+        residentId_propertyId: { residentId: resident.id, propertyId: property.id },
+      },
+      update: { assignmentStatus: 'ACTIVE' },
+      create: { residentId: resident.id, propertyId: property.id },
+    });
   }
 
   console.log('Seeding amenities...');

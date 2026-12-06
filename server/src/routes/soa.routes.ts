@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { authenticate, requirePermission } from '../middleware/auth.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { isHomeowner } from '../lib/homeownerScope.js';
 
 const router = Router();
 router.use(authenticate);
@@ -10,10 +11,36 @@ router.get(
   '/:propertyId',
   requirePermission('billing.view'),
   asyncHandler(async (req, res) => {
+    if (isHomeowner(req)) {
+      const [assigned, primary] = await Promise.all([
+        prisma.homeownerProperty.findFirst({
+          where: {
+            propertyId: req.params.propertyId,
+            assignmentStatus: 'ACTIVE',
+            resident: { userId: req.user!.id },
+          },
+          select: { id: true },
+        }),
+        prisma.resident.findFirst({
+          where: { userId: req.user!.id, propertyId: req.params.propertyId },
+          select: { id: true },
+        }),
+      ]);
+      if (!assigned && !primary) {
+        return res
+          .status(403)
+          .json({ message: 'You can only view the statement for your own property.' });
+      }
+    }
+
     const property = await prisma.property.findUnique({
       where: { id: req.params.propertyId },
       include: {
         residents: { orderBy: { lastName: 'asc' } },
+        homeowners: {
+          where: { assignmentStatus: 'ACTIVE' },
+          include: { resident: true },
+        },
         invoices: {
           orderBy: { dueDate: 'asc' },
           include: {
@@ -25,6 +52,15 @@ router.get(
     });
 
     if (!property) return res.status(404).json({ message: 'Property not found' });
+
+    const assignedResidents = new Map<string, (typeof property.residents)[number]>();
+    for (const row of property.residents) assignedResidents.set(row.id, row);
+    for (const assignment of property.homeowners) {
+      assignedResidents.set(assignment.resident.id, assignment.resident);
+    }
+    const residents = [...assignedResidents.values()].sort((a, b) =>
+      a.lastName.localeCompare(b.lastName),
+    );
 
     const totalBilled = property.invoices.reduce((sum, invoice) => sum + invoice.amount, 0);
     const totalPaid = property.invoices.reduce(
@@ -70,7 +106,7 @@ router.get(
         block: property.block,
         lot: property.lot,
       },
-      residents: property.residents,
+      residents,
       ledger,
       transactions,
       totals: { totalBilled, totalPaid, balance },

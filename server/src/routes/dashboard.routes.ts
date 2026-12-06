@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { authenticate, requirePermission } from '../middleware/auth.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { isHomeowner } from '../lib/homeownerScope.js';
 
 const router = Router();
 router.use(authenticate);
@@ -9,10 +10,40 @@ router.use(authenticate);
 router.get(
   '/stats',
   requirePermission('dashboard.view'),
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req, res) => {
     const now = new Date();
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
     const startOfNextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+
+    const homeowner = isHomeowner(req);
+    let propertyIds: string[] = [];
+    if (homeowner) {
+      propertyIds = (
+        await prisma.homeownerProperty.findMany({
+          where: { resident: { userId: req.user!.id }, assignmentStatus: 'ACTIVE' },
+          select: { propertyId: true },
+        })
+      ).map((row) => row.propertyId);
+
+      if (propertyIds.length === 0) {
+        const resident = await prisma.resident.findUnique({
+          where: { userId: req.user!.id },
+          select: { propertyId: true },
+        });
+        if (!resident) {
+          return res
+            .status(404)
+            .json({ message: 'No homeowner profile is linked to this account.' });
+        }
+        propertyIds = [resident.propertyId];
+      }
+    }
+
+    const propertyWhere = homeowner ? { propertyId: { in: propertyIds } } : {};
+    const paymentWhere = homeowner ? { invoice: { propertyId: { in: propertyIds } } } : {};
+    const residentWhere = homeowner
+      ? { status: 'ACTIVE', propertyId: { in: propertyIds } }
+      : { status: 'ACTIVE' };
 
     const [
       properties,
@@ -26,20 +57,32 @@ router.get(
       recentAnnouncements,
       upcomingMeetings,
     ] = await Promise.all([
-      prisma.property.count(),
-      prisma.resident.count({ where: { status: 'ACTIVE' } }),
-      prisma.violation.count({ where: { status: { in: ['OPEN', 'NOTICE_SENT'] } } }),
-      prisma.workOrder.count({ where: { status: { in: ['OPEN', 'IN_PROGRESS'] } } }),
-      prisma.invoice.aggregate({ _sum: { amount: true, balance: true } }),
+      homeowner ? propertyIds.length : prisma.property.count(),
+      prisma.resident.count({ where: residentWhere }),
+      prisma.violation.count({
+        where: { ...propertyWhere, status: { in: ['OPEN', 'NOTICE_SENT'] } },
+      }),
+      prisma.workOrder.count({
+        where: { ...propertyWhere, status: { in: ['OPEN', 'IN_PROGRESS'] } },
+      }),
+      prisma.invoice.aggregate({ _sum: { amount: true, balance: true }, where: propertyWhere }),
       prisma.payment.aggregate({
         _sum: { amount: true },
-        where: { paidAt: { gte: startOfMonth, lt: startOfNextMonth }, status: 'COMPLETED' },
+        where: {
+          ...paymentWhere,
+          paidAt: { gte: startOfMonth, lt: startOfNextMonth },
+          status: 'COMPLETED',
+        },
       }),
       prisma.expense.aggregate({
         _sum: { amount: true },
-        where: { date: { gte: startOfMonth, lt: startOfNextMonth } },
+        where: {
+          date: { gte: startOfMonth, lt: startOfNextMonth },
+          ...(homeowner ? { id: '__none__' } : {}),
+        },
       }),
       prisma.payment.findMany({
+        where: paymentWhere,
         take: 6,
         orderBy: { paidAt: 'desc' },
         include: {

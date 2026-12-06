@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
+import { useAuth } from '../auth/AuthContext';
 
 const money = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
 
 export function StatementOfAccount() {
+  const { user } = useAuth();
+  const isHomeowner = user?.role.name === 'Homeowner';
   const [properties, setProperties] = useState<any[]>([]);
   const [propertyId, setPropertyId] = useState('');
   const [data, setData] = useState<any>(null);
@@ -12,20 +15,35 @@ export function StatementOfAccount() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    api<any>('/properties')
-      .then((response) => {
-        const items = response.items ?? response;
-        setProperties(items);
-        if (items[0]) setPropertyId(items[0].id);
-      })
-      .catch((err) =>
-        setError(err instanceof ApiError ? err.message : 'Unable to load properties'),
-      );
+    if (isHomeowner) {
+      api<any>('/homeowners/me')
+        .then((resident) => {
+          const items = (resident.homeownerProperties ?? [])
+            .filter((row: any) => row.assignmentStatus === 'ACTIVE')
+            .map((row: any) => row.property);
+          if (items.length === 0 && resident.property) items.push(resident.property);
+          setProperties(items);
+          if (items[0]) setPropertyId(items[0].id);
+        })
+        .catch((err) =>
+          setError(err instanceof ApiError ? err.message : 'Unable to load your property'),
+        );
+    } else {
+      api<any>('/properties')
+        .then((response) => {
+          const items = response.items ?? response;
+          setProperties(items);
+          if (items[0]) setPropertyId(items[0].id);
+        })
+        .catch((err) =>
+          setError(err instanceof ApiError ? err.message : 'Unable to load properties'),
+        );
+    }
 
     api<{ settings: Record<string, string> }>('/settings')
       .then((response) => setOrganization(response.settings))
       .catch(() => undefined);
-  }, []);
+  }, [isHomeowner]);
 
   useEffect(() => {
     if (!propertyId) return;
@@ -58,7 +76,11 @@ export function StatementOfAccount() {
       <div className="page-header no-print">
         <div>
           <h1>Statement of Account</h1>
-          <p>Generate a printable statement for any property.</p>
+          <p>
+            {isHomeowner
+              ? 'Your printable statement for your property.'
+              : 'Generate a printable statement for any property.'}
+          </p>
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           <select

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 
 export interface Option {
   value: string;
@@ -38,6 +38,11 @@ export interface FieldDef {
   render?: (item: any) => ReactNode;
 }
 
+export interface DetailsComponentProps {
+  item: any;
+  onChanged: () => void;
+}
+
 export interface ResourceConfig {
   title: string;
   subtitle?: string;
@@ -46,7 +51,11 @@ export interface ResourceConfig {
   permission: string;
   managePermission?: string;
   fields: FieldDef[];
+  /** Extra panel rendered inside the edit modal (e.g. related records). */
+  detailsComponent?: ComponentType<DetailsComponentProps>;
   searchPlaceholder?: string;
+  /** When set, the "New" button navigates here instead of opening the modal. */
+  createPath?: string;
   allowCreate?: boolean;
   allowEdit?: boolean;
   allowDelete?: boolean;

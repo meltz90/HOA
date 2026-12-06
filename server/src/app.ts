@@ -11,6 +11,7 @@ import dashboardConfigRoutes from './routes/dashboard-config.routes.js';
 import notificationsRoutes from './routes/notifications.routes.js';
 import reportsRoutes from './routes/reports.routes.js';
 import paymentsRoutes from './routes/payments.routes.js';
+import homeownersRoutes from './routes/homeowners.routes.js';
 import resourcesRoutes from './routes/resources.routes.js';
 import metaRoutes from './routes/meta.routes.js';
 import soaRoutes from './routes/soa.routes.js';
@@ -44,6 +45,7 @@ export function createApp() {
   app.use('/api/notifications', notificationsRoutes);
   app.use('/api/reports', reportsRoutes);
   app.use('/api/payments', paymentsRoutes);
+  app.use('/api/homeowners', homeownersRoutes);
   app.use('/api/soa', soaRoutes);
   app.use('/api/ai', aiRoutes);
   app.use('/api/meta', metaRoutes);

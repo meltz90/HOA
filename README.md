@@ -22,7 +22,6 @@ maintenance, facilities, communications, and administration.
 | Settings                | Organization profile, billing rules, branding, SMTP, system setup  |
 | Properties              | Units, blocks, lots, occupancy status                              |
 | Residents               | Owners and tenants linked to properties                            |
-| Assessments             | Dues and special assessments                                       |
 | Invoices                | Amounts billed per property with balances                          |
 | Payments                | Collections that automatically update invoice balances             |
 | Statement of Account    | Printable per-property statement with charges and payments         |
@@ -106,6 +105,7 @@ DATABASE_URL="postgresql://hoa:hoa@localhost:5432/hoa?schema=public"
 JWT_SECRET="change-me"
 PORT=4000
 CORS_ORIGIN="http://localhost:5173"
+WEB_URL="http://localhost:5173"   # used to build activation links (optional)
 ```
 
 ### 4. Install dependencies
@@ -162,6 +162,53 @@ Seeded roles:
 Custom roles can be created under **Roles & Permissions**. Select `*` on a role
 for unrestricted access.
 
+## Homeowner registration & accounts
+
+Creating a homeowner under **Homeowners → + New Homeowner** registers the
+homeowner profile and its login account together:
+
+- The form captures the homeowner details (name, email, contact number) and the
+  property details (block, lot, address, type).
+- A unique Homeowner ID (`HO-<year>-<code>`) is generated automatically.
+- A user account is created with the homeowner's email as the username, the
+  **Homeowner** role, and status **Pending Activation**.
+- A secure activation link (valid for 7 days) is generated and emailed when SMTP
+  is configured under **Settings → SMTP & email alerts**. When email delivery is
+  unavailable, the link is shown to the administrator to share manually.
+- The homeowner opens the link, sets a password (stored as a bcrypt hash), and
+  can then sign in normally. Pending accounts cannot sign in until activated.
+- Duplicate emails and duplicate block + lot combinations are rejected with the
+  existing record shown, and the administrator can link the existing homeowner
+  instead of creating another profile.
+- Registration runs in a single database transaction: if the homeowner or the
+  user account fails, neither is saved.
+- Homeowner accounts are scoped: invoices, payments, violations, service
+  requests, reservations, dashboard figures and the statement of account only
+  show records for their own property. They land on a homeowner dashboard after
+  signing in.
+
+Homeowner records remain editable from the Homeowners list (the linked account
+is shown in the Account column), and deleting a homeowner also removes their
+login account when possible.
+
+### Multiple properties per homeowner
+
+A homeowner can have more than one property. Assignments live in the
+`HomeownerProperty` junction table with `assignmentStatus` (ACTIVE/INACTIVE),
+`assignedDate` and timestamps, plus a unique constraint on homeowner + property.
+The original primary-property pointer on the homeowner record is kept for
+backward compatibility and is backfilled into the junction table on startup.
+
+- Administrators manage assignments from **Homeowners → Edit → Property
+  assignments**: search by block/lot/code/address, multi-select available
+  properties, and remove assignments (kept as INACTIVE history).
+- A property can have only one active homeowner. Conflicts return the existing
+  occupant and require removing/transferring that assignment first.
+- Removing the primary property promotes another active assignment; the last
+  property cannot be removed.
+- Homeowners see all assigned properties and can switch between them on the
+  dashboard and statement of account. One login account covers every property.
+
 ## Root scripts
 
 | Script              | Description                                  |
@@ -181,6 +228,11 @@ All routes are under `/api` and require `Authorization: Bearer <token>` except
 
 ```
 POST   /auth/login                 GET  /auth/me
+GET    /auth/activation/:token     POST /auth/activate
+GET    /homeowners/me              GET  /homeowners/me/dashboard
+POST   /homeowners/register        POST /homeowners/:residentId/resend-activation
+GET/POST /homeowners/:residentId/properties
+DELETE /homeowners/:residentId/properties/:assignmentId
 GET    /dashboard/stats
 GET    /reports/financial
 GET/PUT /settings
@@ -189,8 +241,7 @@ GET    /public/config              (branding values for the sign-in screen)
 GET    /soa/:propertyId
 POST   /ai/chat
 GET/POST/PATCH/DELETE /users, /roles
-GET/POST/PATCH/DELETE /properties, /residents, /assessments,
-                      /invoices, /expenses, /violations, /work-orders,
+GET/POST/PATCH/DELETE /properties, /residents, /invoices, /expenses, /violations, /work-orders,
                       /amenities, /reservations, /documents,
                       /announcements, /meetings, /workforce
 GET/POST/DELETE /payments          (create adjusts invoice balance)

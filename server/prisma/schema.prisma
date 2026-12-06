@@ -15,6 +15,9 @@ model User {
   lastName     String
   phone        String?
   status       String   @default("ACTIVE")
+  activationToken     String?   @unique
+  activationExpiresAt DateTime?
+  emailVerifiedAt     DateTime?
   roleId       String
   role         Role     @relation(fields: [roleId], references: [id])
   resident     Resident?
@@ -45,29 +48,52 @@ model Property {
   address    String
   type       String   @default("HOUSE")
   status     String   @default("OCCUPIED")
-  residents  Resident[]
+  residents  Resident[] @relation("PrimaryProperty")
+  homeowners HomeownerProperty[]
   invoices   Invoice[]
   violations Violation[]
   workOrders WorkOrder[]
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+
+  @@unique([block, lot])
 }
 
 model Resident {
   id         String   @id @default(cuid())
+  homeownerCode String? @unique
   firstName  String
+  middleName String?
   lastName   String
   email      String?
   phone      String?
   type       String   @default("OWNER")
   status     String   @default("ACTIVE")
   propertyId String
-  property   Property @relation(fields: [propertyId], references: [id])
+  property   Property @relation("PrimaryProperty", fields: [propertyId], references: [id])
+  homeownerProperties HomeownerProperty[]
   userId     String?  @unique
   user       User?    @relation(fields: [userId], references: [id])
   reservations Reservation[]
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+}
+
+/// Many-to-many assignment of properties to homeowners. Rows are kept when an
+/// assignment is removed (assignmentStatus = INACTIVE) to preserve history.
+model HomeownerProperty {
+  id               String   @id @default(cuid())
+  residentId       String
+  resident         Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+  propertyId       String
+  property         Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  assignmentStatus String   @default("ACTIVE")
+  assignedDate     DateTime @default(now())
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([residentId, propertyId])
+  @@index([propertyId])
 }
 
 model Assessment {

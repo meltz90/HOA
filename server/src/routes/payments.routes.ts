@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { authenticate, requirePermission } from '../middleware/auth.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { ownPaymentWhere } from '../lib/homeownerScope.js';
 
 const router = Router();
 router.use(authenticate);
@@ -19,14 +20,18 @@ router.get(
   requirePermission('payments.view'),
   asyncHandler(async (req, res) => {
     const q = String(req.query.q ?? '').trim();
-    const where = q
-      ? {
-          OR: [
-            { reference: { contains: q, mode: 'insensitive' as const } },
-            { invoice: { number: { contains: q, mode: 'insensitive' as const } } },
-          ],
-        }
-      : {};
+    const scope = ownPaymentWhere(req);
+    const where = {
+      ...(q
+        ? {
+            OR: [
+              { reference: { contains: q, mode: 'insensitive' as const } },
+              { invoice: { number: { contains: q, mode: 'insensitive' as const } } },
+            ],
+          }
+        : {}),
+      ...(scope ? { AND: [scope] } : {}),
+    };
     const items = await prisma.payment.findMany({
       where,
       include,
@@ -40,7 +45,13 @@ router.get(
   '/:id',
   requirePermission('payments.view'),
   asyncHandler(async (req, res) => {
-    const item = await prisma.payment.findUnique({ where: { id: req.params.id }, include });
+    const scope = ownPaymentWhere(req);
+    const item = scope
+      ? await prisma.payment.findFirst({
+          where: { AND: [{ id: req.params.id }, scope] },
+          include,
+        })
+      : await prisma.payment.findUnique({ where: { id: req.params.id }, include });
     if (!item) return res.status(404).json({ message: 'Payment not found' });
     return res.json(item);
   }),

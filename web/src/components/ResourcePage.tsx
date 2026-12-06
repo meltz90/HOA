@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { reportError } from '../lib/errorPopup';
 import type { FieldDef, Option, ResourceConfig } from '../types';
 import { Badge, formatLabel, toneFor } from './Badge';
 import { FormField } from './FormField';
@@ -69,6 +71,7 @@ function renderCell(
 
 export function ResourcePage({ config }: { config: ResourceConfig }) {
   const { can } = useAuth();
+  const navigate = useNavigate();
   const canManage = can(
     config.managePermission ?? config.permission.replace(/\.view$/, '.manage'),
   );
@@ -89,6 +92,7 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
 
   const listFields = config.fields.filter((field) => field.list !== false);
   const formFields = config.fields.filter((field) => field.form !== false);
+  const DetailsComponent = config.detailsComponent;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -154,6 +158,10 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
   }
 
   function openCreate() {
+    if (config.createPath) {
+      navigate(config.createPath);
+      return;
+    }
     setEditing(null);
     setForm(initialForm());
     setFormError('');
@@ -233,7 +241,7 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : 'Unable to delete record';
       setFormError(msg);
-      window.alert(msg);
+      reportError(err, { source: 'api' });
     } finally {
       setSaving(false);
     }
@@ -405,6 +413,9 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
               </button>
             </div>
           </form>
+          {editing && DetailsComponent ? (
+            <DetailsComponent item={editing} onChanged={() => void load()} />
+          ) : null}
         </Modal>
       ) : null}
     </div>

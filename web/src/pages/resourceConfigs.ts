@@ -1,5 +1,6 @@
 import type { ResourceConfig } from '../types';
 import { PERMISSION_OPTIONS } from '../lib/permissions';
+import { HomeownerPropertiesPanel } from '../components/HomeownerPropertiesPanel';
 
 const invoiceLabel = (invoice: any) =>
   `${invoice.number}${invoice.property ? ` (${invoice.property.code})` : ''}`;
@@ -41,20 +42,32 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
 
   residents: {
     title: 'Homeowners',
-    subtitle: 'Owners and tenants registered against properties.',
+    subtitle: 'Homeowner profiles with linked login accounts.',
     singular: 'Homeowner',
     endpoint: '/residents',
     permission: 'residents.view',
+    createPath: '/residents/register',
+    detailsComponent: HomeownerPropertiesPanel,
     fields: [
+      { name: 'homeownerCode', label: 'Homeowner ID', form: false },
       { name: 'firstName', label: 'First name', required: true },
+      { name: 'middleName', label: 'Middle name', list: false },
       { name: 'lastName', label: 'Last name', required: true },
       {
-        name: 'propertyId',
-        label: 'Property',
-        required: true,
-        relation: {
-          endpoint: '/properties',
-          label: (property) => `${property.code} — ${property.address}`,
+        name: 'homeownerProperties',
+        label: 'Assigned properties',
+        form: false,
+        render: (item) => {
+          const active = (item.homeownerProperties ?? []).filter(
+            (row: any) => row.assignmentStatus === 'ACTIVE',
+          );
+          if (active.length === 0) return 'No properties';
+          return active
+            .map(
+              (row: any) =>
+                `Block ${row.property?.block ?? '—'} – Lot ${row.property?.lot ?? '—'}`,
+            )
+            .join(', ');
         },
       },
       {
@@ -70,6 +83,13 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
       { name: 'email', label: 'Email', type: 'email', list: false },
       { name: 'phone', label: 'Phone', list: false },
       {
+        name: 'user.status',
+        label: 'Account',
+        form: false,
+        render: (item) =>
+          item.user?.status ? String(item.user.status).replace(/_/g, ' ') : 'No account',
+      },
+      {
         name: 'status',
         label: 'Status',
         type: 'select',
@@ -79,31 +99,6 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
           label: value.replace(/_/g, ' '),
         })),
       },
-    ],
-  },
-
-  'billing/assessments': {
-    title: 'Assessments',
-    subtitle: 'Dues and special assessments charged to properties.',
-    singular: 'Assessment',
-    endpoint: '/assessments',
-    permission: 'billing.view',
-    fields: [
-      { name: 'title', label: 'Title', required: true },
-      { name: 'period', label: 'Period', help: 'e.g. 2026-Q1 or January 2026' },
-      { name: 'amount', label: 'Amount', type: 'number', required: true },
-      { name: 'dueDate', label: 'Due date', type: 'date', required: true },
-      {
-        name: 'status',
-        label: 'Status',
-        type: 'select',
-        defaultValue: 'ACTIVE',
-        options: ['ACTIVE', 'CLOSED', 'DRAFT'].map((value) => ({
-          value,
-          label: value.charAt(0) + value.slice(1).toLowerCase(),
-        })),
-      },
-      { name: 'description', label: 'Description', type: 'textarea', list: false, span2: true },
     ],
   },
 
@@ -123,11 +118,6 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
           endpoint: '/properties',
           label: (property) => `${property.code} — ${property.address}`,
         },
-      },
-      {
-        name: 'assessmentId',
-        label: 'Assessment',
-        relation: { endpoint: '/assessments', label: (assessment) => assessment.title },
       },
       { name: 'amount', label: 'Amount', type: 'number', required: true },
       { name: 'balance', label: 'Balance', type: 'number', list: true, form: false },

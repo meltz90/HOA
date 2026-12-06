@@ -32,12 +32,6 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: '🧾',
         permission: 'billing.view',
       },
-      {
-        to: '/billing/assessments',
-        label: 'Assessments',
-        icon: '📄',
-        permission: 'billing.view',
-      },
       { to: '/soa', label: 'Statement of Account', icon: '📑', permission: 'billing.view' },
       { to: '/payments', label: 'Payments', icon: '💳', permission: 'payments.view' },
       { to: '/expenses', label: 'Expenses', icon: '💰', permission: 'expenses.view' },
