@@ -51,7 +51,6 @@ const LABELS: Record<string, SettingMeta> = {
   dateFormat: { label: 'Date format' },
   currency: { label: 'Currency', help: 'ISO 4217 code, e.g. PHP' },
   fiscalYearStart: { label: 'Fiscal year start', help: 'MM-DD format' },
-  monthlyDues: { label: 'Default monthly dues', type: 'number' },
   lateFeePercent: { label: 'Late fee (%)', type: 'number' },
   gracePeriodDays: { label: 'Grace period (days)', type: 'number' },
 
@@ -501,14 +500,13 @@ export function Settings() {
                   .sort((a, b) => {
                     // Custom order for customization group keys
                     const order = [
+                      'hoaName',
+                      'brandName',
                       'logoImage',
                       'loginHeroImage',
                       'officeAddress',
                       'primaryColor',
                       'sidebarColor',
-                      'brandName',
-                      'currencySymbol',
-                      'hoaName',
                       'gcashMerchantNumber', // triggers Payment Gateway header
                       'gcashMerchantName',   // below Payment Gateway
                       'mayaMerchantNumber',
