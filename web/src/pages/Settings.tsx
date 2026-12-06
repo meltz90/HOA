@@ -5,7 +5,7 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from 'react';
-import { api, ApiError, uploadFile } from '../api/client';
+import { api, ApiError, uploadFile, fetchDashboardConfigs, saveDashboardConfig } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { applyBrandingTheme, normalizeHex, useBranding } from '../branding';
 
@@ -128,6 +128,39 @@ const GROUP_TITLES: Record<string, string> = {
 
 const GROUP_ORDER = ['general', 'billing', 'customization', 'smtp'];
 
+/** Dashboard cards available for role-based customization. */
+const DASHBOARD_CARDS: Array<{ id: string; label: string; hint: string }> = [
+  { id: 'properties', label: 'Properties', hint: 'Units on record in the community' },
+  { id: 'residents', label: 'Residents', hint: 'Owners and tenants' },
+  { id: 'billing', label: 'Billing Dues', hint: 'Outstanding balances' },
+  { id: 'payments', label: 'Recent Payments', hint: 'Latest collections' },
+  { id: 'collection_rate', label: 'Collection Rate', hint: 'Billed vs paid' },
+  { id: 'expenses', label: 'Expenses', hint: 'Recorded expenses' },
+  { id: 'violations', label: 'Open Violations', hint: 'Needs attention' },
+  { id: 'work_orders', label: 'Service Requests', hint: 'Maintenance queue' },
+  { id: 'announcements', label: 'Announcements', hint: 'Published updates' },
+  { id: 'documents', label: 'Documents', hint: 'Bylaws, policies, forms' },
+  { id: 'meetings', label: 'Upcoming Meetings', hint: 'Board and community' },
+];
+
+function defaultDashboardCards() {
+  return DASHBOARD_CARDS.map((card, index) => ({
+    id: card.id,
+    label: card.label,
+    hint: card.hint,
+    enabled: true,
+    order: index,
+  }));
+}
+
+interface DashboardCardItem {
+  id: string;
+  label: string;
+  hint: string;
+  enabled: boolean;
+  order: number;
+}
+
 interface ImageUploadProps {
   id: string;
   value: string;
@@ -215,6 +248,13 @@ export function Settings() {
   const { config, reload } = useBranding();
   const savedBranding = useRef(config);
 
+  // Dashboard customization state (super admin only)
+  const [dashboardConfigs, setDashboardConfigs] = useState<Record<string, DashboardCardItem[]>>({});
+  const [selectedRole, setSelectedRole] = useState<string>('');
+  const [dashboardCards, setDashboardCards] = useState<DashboardCardItem[]>([]);
+  const [savingDashboard, setSavingDashboard] = useState(false);
+  const [dashboardStatus, setDashboardStatus] = useState<{ type: 'info' | 'error'; message: string } | null>(null);
+
   useEffect(() => {
     savedBranding.current = config;
   }, [config]);
@@ -250,6 +290,46 @@ export function Settings() {
       .finally(() => {
         if (active) setLoading(false);
       });
+
+    // Load role dashboard configs for customization
+    fetchDashboardConfigs()
+      .then((configs) => {
+        if (!active) return;
+        const byRole: Record<string, DashboardCardItem[]> = {};
+        configs.forEach((c) => {
+          byRole[c.roleName] = c.config.cards.map((card) => {
+            const def = DASHBOARD_CARDS.find((d) => d.id === card.id);
+            return {
+              id: card.id,
+              label: def?.label ?? card.id,
+              hint: def?.hint ?? '',
+              enabled: card.enabled,
+              order: card.order,
+            };
+          });
+        });
+        setDashboardConfigs(byRole);
+        if (!selectedRole && configs.length > 0) {
+          setSelectedRole(configs[0].roleName);
+          setDashboardCards(
+            configs[0].config.cards
+              .map((card) => {
+                const def = DASHBOARD_CARDS.find((d) => d.id === card.id);
+                return {
+                  id: card.id,
+                  label: def?.label ?? card.id,
+                  hint: def?.hint ?? '',
+                  enabled: card.enabled,
+                  order: card.order,
+                };
+              })
+              .sort((a, b) => a.order - b.order),
+          );
+        }
+      })
+      .catch(() => {
+        // Dashboard config is optional; ignore if not available yet.
+      });
     return () => {
       active = false;
     };
@@ -283,6 +363,69 @@ export function Settings() {
       }));
     } finally {
       setSavingGroup(null);
+    }
+  }
+
+  // ---- Dashboard customization ----
+
+  function selectRole(roleName: string) {
+    setSelectedRole(roleName);
+    setDashboardStatus(null);
+    const cards = dashboardConfigs[roleName] ?? defaultDashboardCards();
+    setDashboardCards([...cards].sort((a, b) => a.order - b.order));
+  }
+
+  function toggleCard(id: string) {
+    setDashboardCards((current) =>
+      current.map((card) =>
+        card.id === id ? { ...card, enabled: !card.enabled } : card,
+      ),
+    );
+  }
+
+  function moveCard(id: string, delta: number) {
+    setDashboardCards((current) => {
+      const next = [...current];
+      const index = next.findIndex((c) => c.id === id);
+      const target = index + delta;
+      if (target < 0 || target >= next.length) return current;
+      const [moved] = next.splice(index, 1);
+      next.splice(target, 0, moved);
+      next.forEach((c, i) => (c.order = i));
+      return next;
+    });
+  }
+
+  async function saveDashboard() {
+    if (!selectedRole) return;
+    setSavingDashboard(true);
+    setDashboardStatus(null);
+    try {
+      const saveCards = dashboardCards.map((card, index) => ({
+        id: card.id,
+        label: card.label,
+        enabled: card.enabled,
+        order: index,
+      }));
+      await saveDashboardConfig(selectedRole, { cards: saveCards });
+      setDashboardConfigs((current) => ({
+        ...current,
+        [selectedRole]: saveCards.map((c) => ({
+          id: c.id,
+          label: c.label,
+          hint: dashboardCards.find((d) => d.id === c.id)?.hint ?? '',
+          enabled: c.enabled,
+          order: c.order,
+        })),
+      }));
+      setDashboardStatus({ type: 'info', message: `Dashboard saved for ${selectedRole}.` });
+    } catch (err) {
+      setDashboardStatus({
+        type: 'error',
+        message: err instanceof ApiError ? err.message : 'Unable to save dashboard',
+      });
+    } finally {
+      setSavingDashboard(false);
     }
   }
 
@@ -452,6 +595,108 @@ export function Settings() {
           );
         })
       )}
+
+      {/* Role-based dashboard customization */}
+      {canManage && Object.keys(dashboardConfigs).length > 0 ? (
+        <div className="card card-pad settings-group">
+          <div className="settings-group-head">
+            <h3>Dashboard Layout by Role</h3>
+          </div>
+          <div className="form-grid" style={{ gridTemplateColumns: '1fr' }}>
+            <div className="field span-2">
+              <label>Role</label>
+              <select
+                value={selectedRole}
+                onChange={(event) => selectRole(event.target.value)}
+                disabled={!canManage}
+                className="field-input"
+              >
+                {Object.keys(dashboardConfigs).map((roleName) => (
+                  <option key={roleName} value={roleName}>
+                    {roleName}
+                  </option>
+                ))}
+              </select>
+              <div className="field-help">
+                Choose a role to customize which dashboard cards appear for users
+                with that role.
+              </div>
+            </div>
+
+            {selectedRole && dashboardCards.length > 0 ? (
+              <div className="field span-2">
+                <label>Dashboard cards</label>
+                <div className="dashboard-card-list">
+                  {dashboardCards.map((card) => (
+                    <div
+                      key={card.id}
+                      className={`dashboard-card-item ${card.enabled ? '' : 'disabled'}`}
+                    >
+                      <div className="dashboard-card-controls">
+                        <label className="dashboard-card-label">
+                          <input
+                            type="checkbox"
+                            checked={card.enabled}
+                            onChange={() => toggleCard(card.id)}
+                            disabled={!canManage}
+                          />
+                          {card.label}
+                        </label>
+                        <div className="dashboard-card-order">
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            disabled={!canManage || card.order === 0}
+                            onClick={() => moveCard(card.id, -1)}
+                            title="Move up"
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            disabled={!canManage || card.order === dashboardCards.length - 1}
+                            onClick={() => moveCard(card.id, 1)}
+                            title="Move down"
+                          >
+                            ↓
+                          </button>
+                        </div>
+                      </div>
+                      <div className="dashboard-card-hint">{card.hint}</div>
+                    </div>
+                  ))}
+                </div>
+                <div className="field-help">
+                  Toggle cards on/off and use the arrows to set the display order.
+                  Changes apply to all users with this role.
+                </div>
+              </div>
+            ) : null}
+
+            {dashboardStatus ? (
+              <div
+                className={`alert settings-status ${
+                  dashboardStatus.type === 'error' ? 'alert-error' : 'alert-info'
+                }`}
+              >
+                {dashboardStatus.message}
+              </div>
+            ) : null}
+
+            <div className="field span-2">
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!canManage || savingDashboard}
+                onClick={saveDashboard}
+              >
+                {savingDashboard ? 'Saving…' : 'Save dashboard layout'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

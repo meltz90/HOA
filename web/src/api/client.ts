@@ -88,3 +88,50 @@ export async function uploadFile(file: File): Promise<UploadResult> {
 
   return (await response.json()) as UploadResult;
 }
+
+export interface DashboardCardConfig {
+  id: string;
+  label: string;
+  enabled: boolean;
+  order: number;
+}
+
+export interface DashboardConfig {
+  roleId: string;
+  roleName: string;
+  config: {
+    cards: DashboardCardConfig[];
+  };
+}
+
+/** GET all role dashboard configs (super admin only). */
+export async function fetchDashboardConfigs(): Promise<DashboardConfig[]> {
+  const { configs } = await api<{ configs: DashboardConfig[] }>('/dashboard-config');
+  return configs;
+}
+
+/** GET a single role's dashboard config (super admin only). */
+export async function fetchDashboardConfig(roleName: string): Promise<DashboardConfig> {
+  return api<DashboardConfig>(`/dashboard-config/${encodeURIComponent(roleName)}`);
+}
+
+/** PUT a role's dashboard config (super admin only). */
+export async function saveDashboardConfig(
+  roleName: string,
+  config: { cards: DashboardCardConfig[] },
+): Promise<DashboardConfig> {
+  return api<DashboardConfig>(`/dashboard-config/${encodeURIComponent(roleName)}`, {
+    method: 'PUT',
+    body: config,
+  });
+}
+
+/** Fetch the dashboard config for the currently signed-in user's role. */
+export async function fetchMyDashboardConfig(): Promise<DashboardConfig | null> {
+  try {
+    const configs = await api<DashboardConfig[]>('/dashboard-config');
+    return configs.find((c) => c.roleName) ?? null;
+  } catch {
+    return null;
+  }
+}

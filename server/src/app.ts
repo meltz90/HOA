@@ -7,6 +7,7 @@ import usersRoutes from './routes/users.routes.js';
 import rolesRoutes from './routes/roles.routes.js';
 import settingsRoutes from './routes/settings.routes.js';
 import dashboardRoutes from './routes/dashboard.routes.js';
+import dashboardConfigRoutes from './routes/dashboard-config.routes.js';
 import notificationsRoutes from './routes/notifications.routes.js';
 import reportsRoutes from './routes/reports.routes.js';
 import paymentsRoutes from './routes/payments.routes.js';
@@ -39,6 +40,7 @@ export function createApp() {
   app.use('/api/roles', rolesRoutes);
   app.use('/api/settings', settingsRoutes);
   app.use('/api/dashboard', dashboardRoutes);
+  app.use('/api/dashboard-config', dashboardConfigRoutes);
   app.use('/api/notifications', notificationsRoutes);
   app.use('/api/reports', reportsRoutes);
   app.use('/api/payments', paymentsRoutes);
