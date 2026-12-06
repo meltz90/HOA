@@ -83,6 +83,9 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
   const [form, setForm] = useState<Record<string, any>>({});
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [total, setTotal] = useState(0);
 
   const listFields = config.fields.filter((field) => field.list !== false);
   const formFields = config.fields.filter((field) => field.form !== false);
@@ -91,15 +94,19 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
     setLoading(true);
     setError('');
     try {
-      const suffix = query ? `?q=${encodeURIComponent(query)}` : '';
-      const response = await api<any>(`${config.endpoint}${suffix}`);
-      setItems(Array.isArray(response) ? response : (response.items ?? []));
+      const suffix = query ? `&q=${encodeURIComponent(query)}` : '';
+      const response = await api<any>(
+        `${config.endpoint}?page=${page}&pageSize=${pageSize}${suffix}`
+      );
+      setItems(response.items ?? []);
+      setTotal(response.total ?? 0);
+      setTotal(response.total ?? 0);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Unable to load records');
     } finally {
       setLoading(false);
     }
-  }, [config.endpoint, query]);
+  }, [config.endpoint, query, page, pageSize]);
 
   useEffect(() => {
     void load();
@@ -218,11 +225,17 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
     if (!window.confirm(`Delete this ${config.singular.toLowerCase()}? This cannot be undone.`)) {
       return;
     }
+    setSaving(true);
+    setFormError('');
     try {
       await api(`${config.endpoint}/${item.id}`, { method: 'DELETE' });
       await load();
     } catch (err) {
-      window.alert(err instanceof ApiError ? err.message : 'Unable to delete record');
+      const msg = err instanceof ApiError ? err.message : 'Unable to delete record';
+      setFormError(msg);
+      window.alert(msg);
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -320,6 +333,31 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+        {items.length > 0 && total > pageSize && (
+          <div className="pagination">
+            <div className="pagination-info">
+              Page {page} of {Math.ceil(total / pageSize)} ({total} total)
+            </div>
+            <div className="pagination-controls">
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={page === 1}
+                onClick={() => setPage(page - 1)}
+              >
+                Prev
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={page * pageSize >= total}
+                onClick={() => setPage(page + 1)}
+              >
+                Next
+              </button>
+            </div>
           </div>
         )}
       </div>
