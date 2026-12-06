@@ -1,14 +1,19 @@
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  data?: any;
+  constructor(message: string, status: number, data?: any) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.data = data;
   }
 }
 
 const TOKEN_KEY = 'hoa_token';
 export const API_BASE = import.meta.env.VITE_API_URL ?? '/api';
+
+// Optional callback set by AuthProvider to handle 401 errors
+export let onUnauthenticated: (() => void) | null = null;
 
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
@@ -17,6 +22,10 @@ export function getToken(): string | null {
 export function setToken(token: string | null): void {
   if (token) localStorage.setItem(TOKEN_KEY, token);
   else localStorage.removeItem(TOKEN_KEY);
+}
+
+export function onUnauthenticate(callback: () => void): void {
+  onUnauthenticated = callback;
 }
 
 interface RequestOptions {
@@ -41,13 +50,23 @@ export async function api<T = any>(path: string, options: RequestOptions = {}): 
 
   if (!response.ok) {
     let message = `Request failed (${response.status})`;
+    let data: any = null;
     try {
-      const data = await response.json();
+      data = await response.json();
       if (data?.message) message = data.message;
     } catch {
       // ignore non-JSON error bodies
     }
-    throw new ApiError(message, response.status);
+
+    // Auto-logout on 401 (unauthorized/expired token)
+    if (response.status === 401) {
+      setToken(null);
+      if (onUnauthenticated) {
+        onUnauthenticated();
+      }
+    }
+
+    throw new ApiError(message, response.status, data);
   }
 
   if (response.status === 204) return undefined as T;
@@ -77,13 +96,23 @@ export async function uploadFile(file: File): Promise<UploadResult> {
 
   if (!response.ok) {
     let message = `Upload failed (${response.status})`;
+    let data: any = null;
     try {
-      const data = await response.json();
+      data = await response.json();
       if (data?.message) message = data.message;
     } catch {
       // ignore non-JSON error bodies
     }
-    throw new ApiError(message, response.status);
+
+    // Auto-logout on 401 (unauthorized/expired token)
+    if (response.status === 401) {
+      setToken(null);
+      if (onUnauthenticated) {
+        onUnauthenticated();
+      }
+    }
+
+    throw new ApiError(message, response.status, data);
   }
 
   return (await response.json()) as UploadResult;
@@ -110,7 +139,7 @@ export async function fetchDashboardConfigs(): Promise<DashboardConfig[]> {
   return configs;
 }
 
-/** GET a single role's dashboard config (super admin only). */
+/** GET a single role's config (super admin only). */
 export async function fetchDashboardConfig(roleName: string): Promise<DashboardConfig> {
   return api<DashboardConfig>(`/dashboard-config/${encodeURIComponent(roleName)}`);
 }
