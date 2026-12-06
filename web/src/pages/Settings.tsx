@@ -56,7 +56,6 @@ const LABELS: Record<string, SettingMeta> = {
   gracePeriodDays: { label: 'Grace period (days)', type: 'number' },
 
   hoaName: { label: 'HOA name' },
-  subdivisionName: { label: 'Subdivision name' },
   brandName: { label: 'Brand name' },
   currencySymbol: { label: 'Currency symbol' },
   monthlyDuesAmount: { label: 'Monthly dues amount', type: 'number' },
@@ -68,16 +67,16 @@ const LABELS: Record<string, SettingMeta> = {
     type: 'image',
     help: 'Shown in the sidebar and on the sign-in screen. Square image works best.',
   },
-  officeAddress: { label: 'Office address', type: 'textarea' },
-  gcashMerchantNumber: { label: 'GCash merchant number' },
-  gcashMerchantName: { label: 'GCash merchant name' },
-  mayaMerchantNumber: { label: 'Maya merchant number' },
-  qrPhMerchantId: { label: 'QR PH merchant ID' },
   loginHeroImage: {
     label: 'Login page image',
     type: 'image',
     help: 'Photo shown behind the brand on the sign-in screen.',
   },
+  officeAddress: { label: 'Office address', type: 'textarea' },
+  gcashMerchantNumber: { label: 'GCash merchant number' },
+  gcashMerchantName: { label: 'GCash merchant name' },
+  mayaMerchantNumber: { label: 'Maya merchant number' },
+  qrPhMerchantId: { label: 'QR PH merchant ID' },
 
   smtpEnabled: { label: 'Email notifications', type: 'select', options: BOOL },
   smtpHost: { label: 'SMTP host' },
@@ -500,6 +499,16 @@ export function Settings() {
                 {keys
                   .filter((key) => !LABELS[key]?.hidden)
                   .filter((key) => !HIDDEN_KEYS.includes(key))
+                  .sort((a, b) => {
+                    // Image branding fields first (above payment gateway)
+                    const imageKeys = ['logoImage', 'loginHeroImage', 'officeAddress', 'primaryColor', 'sidebarColor'];
+                    const ai = imageKeys.indexOf(a);
+                    const bi = imageKeys.indexOf(b);
+                    if (ai !== -1 && bi !== -1) return ai - bi;
+                    if (ai !== -1) return -1;
+                    if (bi !== -1) return 1;
+                    return a.localeCompare(b);
+                  })
                   .flatMap((key) => {
                     const meta = LABELS[key] ?? { label: key };
                     const value = settings[key] ?? '';
