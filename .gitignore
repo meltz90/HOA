@@ -11,3 +11,4 @@ Thumbs.db
 coverage/
 server/prisma/*.db
 server/uploads/
+server/storage/

@@ -17,6 +17,10 @@ export const PERMISSIONS = [
   'residents.manage',
   'billing.view',
   'billing.manage',
+  'billing.settings',
+  'billing.reports',
+  'billing.generate',
+  'billing.adjustments',
   'payments.view',
   'payments.manage',
   'expenses.view',
@@ -27,6 +31,7 @@ export const PERMISSIONS = [
   'maintenance.manage',
   'amenities.view',
   'amenities.manage',
+  'reservations.manage',
   'documents.view',
   'documents.manage',
   'announcements.view',
@@ -67,28 +72,25 @@ async function main() {
     },
   });
 
+  const staffPermissions = PERMISSIONS.filter(
+    (p) =>
+      !p.startsWith('users') &&
+      !p.startsWith('roles') &&
+      !p.startsWith('settings') &&
+      !p.startsWith('reports') &&
+      p !== 'amenities.manage',
+  );
   const staffRole = await prisma.role.upsert({
     where: { name: 'Staff' },
     update: {
-      permissions: PERMISSIONS.filter(
-        (p) =>
-          !p.startsWith('users') &&
-          !p.startsWith('roles') &&
-          !p.startsWith('settings') &&
-          !p.startsWith('reports'),
-      ),
+      permissions: staffPermissions.concat(['reservations.manage']),
       isSystem: true,
     },
     create: {
       name: 'Staff',
-      description: 'Day-to-day operations: residents, billing, maintenance and facilities.',
-      permissions: PERMISSIONS.filter(
-        (p) =>
-          !p.startsWith('users') &&
-          !p.startsWith('roles') &&
-          !p.startsWith('settings') &&
-          !p.startsWith('reports'),
-      ),
+      description:
+        'Day-to-day operations: residents, billing, maintenance and reservations. Cannot configure amenities.',
+      permissions: staffPermissions.concat(['reservations.manage']),
       isSystem: true,
     },
   });

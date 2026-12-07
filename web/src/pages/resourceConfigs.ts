@@ -1,9 +1,8 @@
 import type { ResourceConfig } from '../types';
 import { PERMISSION_OPTIONS } from '../lib/permissions';
+import { WEEKDAYS } from '../lib/reservations';
 import { HomeownerPropertiesPanel } from '../components/HomeownerPropertiesPanel';
-
-const invoiceLabel = (invoice: any) =>
-  `${invoice.number}${invoice.property ? ` (${invoice.property.code})` : ''}`;
+import { AmenityBlocksPanel } from '../components/AmenityBlocksPanel';
 
 export const resourceConfigs: Record<string, ResourceConfig> = {
   properties: {
@@ -38,6 +37,7 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
         })),
       },
     ],
+    canDeleteEndpoint: (id) => `/properties/${id}/can-delete`,
   },
 
   residents: {
@@ -100,125 +100,7 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
         })),
       },
     ],
-  },
-
-  'billing/invoices': {
-    title: 'Billing & Collections',
-    subtitle: 'Amounts billed to properties and their payment status.',
-    singular: 'Invoice',
-    endpoint: '/invoices',
-    permission: 'billing.view',
-    fields: [
-      { name: 'number', label: 'Invoice #', help: 'Leave blank to auto-generate' },
-      {
-        name: 'propertyId',
-        label: 'Property',
-        required: true,
-        relation: {
-          endpoint: '/properties',
-          label: (property) => `${property.code} — ${property.address}`,
-        },
-      },
-      { name: 'amount', label: 'Amount', type: 'number', required: true },
-      { name: 'balance', label: 'Balance', type: 'number', list: true, form: false },
-      { name: 'dueDate', label: 'Due date', type: 'date', required: true },
-      {
-        name: 'status',
-        label: 'Status',
-        type: 'select',
-        defaultValue: 'UNPAID',
-        options: ['UNPAID', 'PARTIAL', 'PAID', 'OVERDUE'].map((value) => ({
-          value,
-          label: value.charAt(0) + value.slice(1).toLowerCase(),
-        })),
-      },
-    ],
-  },
-
-  payments: {
-    title: 'Payments',
-    subtitle: 'Record collections against invoices. Balances update automatically.',
-    singular: 'Payment',
-    endpoint: '/payments',
-    permission: 'payments.view',
-    managePermission: 'payments.manage',
-    allowEdit: false,
-    fields: [
-      { name: 'orNumber', label: 'OR #', help: 'Leave blank to auto-generate' },
-      {
-        name: 'invoiceId',
-        label: 'Invoice',
-        required: true,
-        relation: { endpoint: '/invoices', label: invoiceLabel },
-      },
-      { name: 'amount', label: 'Amount', type: 'number', required: true },
-      {
-        name: 'category',
-        label: 'Category',
-        type: 'select',
-        defaultValue: 'Monthly Dues',
-        options: [
-          'Monthly Dues',
-          'Other Collections',
-          'Construction Bond',
-          'Clubhouse Rental',
-          'Sticker Fee',
-        ].map((value) => ({ value, label: value })),
-      },
-      { name: 'period', label: 'Period', help: 'e.g. 2026-01' },
-      {
-        name: 'method',
-        label: 'Method',
-        type: 'select',
-        defaultValue: 'Cash / Check',
-        options: ['GCash', 'Maya', 'QR PH', 'Manual Payment', 'Cash / Check'].map((value) => ({
-          value,
-          label: value,
-        })),
-      },
-      { name: 'reference', label: 'Reference', list: false },
-      { name: 'paidAt', label: 'Paid at', type: 'datetime' },
-    ],
-  },
-
-  expenses: {
-    title: 'Expenses',
-    subtitle: 'Track community spending by category and vendor.',
-    singular: 'Expense',
-    endpoint: '/expenses',
-    permission: 'expenses.view',
-    fields: [
-      {
-        name: 'category',
-        label: 'Category',
-        type: 'select',
-        required: true,
-        options: [
-          'Maintenance',
-          'Utilities',
-          'Security',
-          'Landscaping',
-          'Insurance',
-          'Administrative',
-          'Repairs',
-          'Other',
-        ].map((value) => ({ value, label: value })),
-      },
-      { name: 'vendor', label: 'Vendor' },
-      { name: 'amount', label: 'Amount', type: 'number', required: true },
-      { name: 'date', label: 'Date', type: 'date', required: true },
-      {
-        name: 'status',
-        label: 'Status',
-        type: 'select',
-        defaultValue: 'PAID',
-        options: ['PAID', 'PENDING', 'VOID'].map((value) => ({
-          value,
-          label: value.charAt(0) + value.slice(1).toLowerCase(),
-        })),
-      },
-      { name: 'description', label: 'Description', type: 'textarea', list: false, span2: true },
-    ],
+    canDeleteEndpoint: (id) => `/residents/${id}/can-delete`,
   },
 
   violations: {
@@ -329,63 +211,71 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
 
   amenities: {
     title: 'Amenities',
-    subtitle: 'Shared facilities available to residents.',
+    subtitle: 'Facilities, reservation rules, and maintenance schedules.',
     singular: 'Amenity',
     endpoint: '/amenities',
     permission: 'amenities.view',
+    detailsComponent: AmenityBlocksPanel,
     fields: [
       { name: 'name', label: 'Name', required: true },
+      { name: 'location', label: 'Location' },
       { name: 'capacity', label: 'Capacity', type: 'number' },
       { name: 'fee', label: 'Reservation fee', type: 'number' },
       {
         name: 'status',
-        label: 'Status',
+        label: 'Availability',
         type: 'select',
         defaultValue: 'AVAILABLE',
-        options: ['AVAILABLE', 'MAINTENANCE', 'CLOSED'].map((value) => ({
+        options: ['AVAILABLE', 'MAINTENANCE', 'CLOSED', 'INACTIVE'].map((value) => ({
           value,
           label: value.charAt(0) + value.slice(1).toLowerCase(),
         })),
       },
+      {
+        name: 'imageUrl',
+        label: 'Image URL',
+        list: false,
+        help: 'Link to a photo of the facility.',
+      },
+      {
+        name: 'operatingDays',
+        label: 'Operating days',
+        type: 'multiselect',
+        options: WEEKDAYS,
+        list: false,
+        help: 'Leave empty to allow every day.',
+      },
+      { name: 'openingTime', label: 'Opening time', defaultValue: '08:00', list: false, help: '24-hour format, e.g. 08:00' },
+      { name: 'closingTime', label: 'Closing time', defaultValue: '17:00', list: false },
+      { name: 'minDurationMinutes', label: 'Minimum duration (minutes)', type: 'number', defaultValue: 60, list: false },
+      { name: 'maxDurationMinutes', label: 'Maximum duration (minutes)', type: 'number', defaultValue: 240, list: false },
+      { name: 'advanceBookingDays', label: 'Minimum advance booking (days)', type: 'number', defaultValue: 0, list: false },
+      { name: 'maxAdvanceDays', label: 'Maximum advance booking (days)', type: 'number', defaultValue: 30, list: false },
+      { name: 'cancellationHours', label: 'Cancellation cutoff (hours)', type: 'number', defaultValue: 24, list: false },
+      {
+        name: 'allowCancellation',
+        label: 'Allow cancellation of approved reservations',
+        type: 'checkbox',
+        defaultValue: true,
+        list: false,
+      },
+      {
+        name: 'requiresApproval',
+        label: 'Requires staff approval',
+        type: 'checkbox',
+        defaultValue: true,
+        list: false,
+      },
+      { name: 'rules', label: 'Reservation rules', type: 'textarea', list: false, span2: true },
+      {
+        name: 'cancellationPolicy',
+        label: 'Cancellation policy',
+        type: 'textarea',
+        list: false,
+        span2: true,
+      },
+      { name: 'maintenanceNote', label: 'Maintenance note', type: 'textarea', list: false, span2: true },
       { name: 'description', label: 'Description', type: 'textarea', list: false, span2: true },
-    ],
-  },
-
-  reservations: {
-    title: 'Reservations',
-    subtitle: 'Facility bookings requested by residents.',
-    singular: 'Reservation',
-    endpoint: '/reservations',
-    permission: 'amenities.view',
-    fields: [
-      {
-        name: 'amenityId',
-        label: 'Amenity',
-        required: true,
-        relation: { endpoint: '/amenities', label: (amenity) => amenity.name },
-      },
-      {
-        name: 'residentId',
-        label: 'Resident',
-        required: true,
-        relation: {
-          endpoint: '/residents',
-          label: (resident) => `${resident.firstName} ${resident.lastName}`,
-        },
-      },
-      { name: 'startTime', label: 'Start', type: 'datetime', required: true },
-      { name: 'endTime', label: 'End', type: 'datetime', required: true },
-      {
-        name: 'status',
-        label: 'Status',
-        type: 'select',
-        defaultValue: 'PENDING',
-        options: ['PENDING', 'APPROVED', 'CANCELLED', 'COMPLETED'].map((value) => ({
-          value,
-          label: value.charAt(0) + value.slice(1).toLowerCase(),
-        })),
-      },
-      { name: 'fee', label: 'Fee', type: 'number' },
     ],
   },
 
@@ -460,6 +350,59 @@ export const resourceConfigs: Record<string, ResourceConfig> = {
         help: 'Pinned announcements appear first.',
       },
       { name: 'publishedAt', label: 'Published', type: 'datetime', form: false },
+      { name: 'imageUrl', label: 'Image URL', list: false, help: 'Optional image shown on the announcement page.' },
+      { name: 'attachmentUrl', label: 'Attachment URL', list: false },
+      {
+        name: 'notifyHomeowners',
+        label: 'Notify homeowners',
+        type: 'select',
+        defaultValue: 'true',
+        list: false,
+        options: [
+          { value: 'true', label: 'Yes' },
+          { value: 'false', label: 'No' },
+        ],
+        help: 'Applies when the announcement is published.',
+      },
+      {
+        name: 'notifyAudience',
+        label: 'Notification audience',
+        type: 'select',
+        defaultValue: 'ALL',
+        list: false,
+        options: [
+          { value: 'ALL', label: 'All active homeowners' },
+          { value: 'SELECTED_HOMEOWNERS', label: 'Selected homeowners' },
+          { value: 'SELECTED_PROPERTIES', label: 'Selected properties (block/lot)' },
+        ],
+      },
+      {
+        name: 'notifyResidentIds',
+        label: 'Selected homeowners',
+        type: 'multiselect',
+        relation: {
+          endpoint: '/residents',
+          label: (resident) =>
+            `${resident.firstName} ${resident.lastName}${
+              resident.homeownerCode ? ` (${resident.homeownerCode})` : ''
+            }`,
+        },
+        list: false,
+        help: 'Used when the audience is Selected homeowners.',
+      },
+      {
+        name: 'notifyProperties',
+        label: 'Selected properties',
+        list: false,
+        help: 'Comma-separated Block-Lot pairs, e.g. 1-5, 2-10.',
+      },
+      {
+        name: 'notifyUpdate',
+        label: 'Notify homeowners about this update',
+        type: 'checkbox',
+        list: false,
+        help: 'Only used when editing an already published announcement.',
+      },
       { name: 'body', label: 'Body', type: 'textarea', required: true, list: false, span2: true },
     ],
   },

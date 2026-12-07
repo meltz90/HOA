@@ -25,5 +25,8 @@
     "prisma@6.19.3": true,
     "esbuild@0.28.2": true,
     "esbuild@0.25.12": true
+  },
+  "dependencies": {
+    "node-cron": "^4.6.0"
   }
 }

@@ -2,6 +2,7 @@ import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { prisma } from './lib/prisma.js';
 import { backfillHomeownerProperties } from './lib/homeownerAssignments.js';
+import { startBillingScheduler } from './lib/billingScheduler.js';
 
 backfillHomeownerProperties()
   .then((count) => {
@@ -10,6 +11,10 @@ backfillHomeownerProperties()
   .catch((error) => console.error('Homeowner property backfill failed:', error));
 
 const app = createApp();
+
+// Start the automatic billing scheduler (monthly dues generation, reminders, overdue updates)
+startBillingScheduler();
+console.log('[Billing Scheduler] Automatic monthly billing scheduler started');
 
 const server = app.listen(env.port, () => {
   console.log(`HOA API listening on http://localhost:${env.port}`);

@@ -25,6 +25,24 @@ model User {
   announcements Announcement[] @relation("PublishedBy")
   violations   Violation[]    @relation("ReportedBy")
   workOrders   WorkOrder[]    @relation("AssignedTo")
+  uploadedForms DownloadableForm[] @relation("FormUploadedBy")
+  formAuditLogs FormAuditLog[] @relation("FormAuditActor")
+  approvedReservations Reservation[] @relation("ReservationApprovedBy")
+  reservationLogs AmenityReservationLog[] @relation("ReservationLogActor")
+  notifications Notification[] @relation("UserNotifications")
+  billingSettings BillingSetting[]
+  billingSettingHistories BillingSettingHistory[]
+  generatedBillingPeriods BillingPeriod[]
+  billingStatementUsers BillingStatement[] @relation("BillingStatementUser")
+  billingStatementGenerators BillingStatement[] @relation("BillingStatementGenerator")
+  verifiedBillingPayments BillingPayment[]
+  approvedBillingAdjustments BillingAdjustment[]
+  appliedBillingPenalties BillingPenalty[] @relation("BillingPenaltyApplier")
+  waivedBillingPenalties BillingPenalty[] @relation("BillingPenaltyWaiver")
+  reviewedPaymentSubmissions PaymentSubmission[]
+  issuedPaymentReceipts PaymentReceipt[]
+  generatedStatementOfAccounts StatementOfAccount[]
+  changedBillingAuditLogs BillingAuditLog[]
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 }
@@ -53,6 +71,17 @@ model Property {
   invoices   Invoice[]
   violations Violation[]
   workOrders WorkOrder[]
+  reservations Reservation[]
+  billingStatements BillingStatement[]
+  propertyBillingConfiguration PropertyBillingConfiguration?
+  billingPenalties BillingPenalty[]
+  billingAdjustments BillingAdjustment[]
+  homeownerCredits HomeownerCredit[]
+  billingPayments BillingPayment[]
+  paymentSubmissions PaymentSubmission[]
+  paymentReceipts PaymentReceipt[]
+  statementOfAccounts StatementOfAccount[]
+  billingNotifications BillingNotification[]
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
@@ -75,6 +104,16 @@ model Resident {
   userId     String?  @unique
   user       User?    @relation(fields: [userId], references: [id])
   reservations Reservation[]
+  notifications Notification[]
+  billingStatements BillingStatement[]
+  billingPayments BillingPayment[]
+  billingPenalties BillingPenalty[]
+  billingAdjustments BillingAdjustment[]
+  homeownerCredits HomeownerCredit[]
+  paymentSubmissions PaymentSubmission[]
+  paymentReceipts PaymentReceipt[]
+  statementOfAccounts StatementOfAccount[]
+  billingNotifications BillingNotification[]
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 }
@@ -138,6 +177,7 @@ model Payment {
   paidAt    DateTime @default(now())
   status    String   @default("COMPLETED")
   createdAt DateTime @default(now())
+  paymentReceipts PaymentReceipt[]
 }
 
 model Expense {
@@ -190,26 +230,86 @@ model Amenity {
   id           String   @id @default(cuid())
   name         String   @unique
   description  String?
+  location     String?
+  imageUrl     String?
   capacity     Int      @default(0)
   fee          Float    @default(0)
   status       String   @default("AVAILABLE")
+  operatingDays String[] @default([])
+  openingTime  String   @default("08:00")
+  closingTime  String   @default("17:00")
+  minDurationMinutes Int @default(60)
+  maxDurationMinutes Int @default(240)
+  advanceBookingDays Int @default(0)
+  maxAdvanceDays     Int @default(30)
+  rules              String?
+  cancellationPolicy String?
+  cancellationHours  Int    @default(24)
+  allowCancellation  Boolean @default(true)
+  requiresApproval   Boolean @default(true)
+  maintenanceNote    String?
+  blocks       AmenityBlock[]
   reservations Reservation[]
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 }
 
+model AmenityBlock {
+  id        String   @id @default(cuid())
+  amenityId String
+  amenity   Amenity  @relation(fields: [amenityId], references: [id], onDelete: Cascade)
+  startDate DateTime
+  endDate   DateTime
+  reason    String?
+  createdAt DateTime @default(now())
+
+  @@index([amenityId, startDate])
+}
+
 model Reservation {
   id         String   @id @default(cuid())
+  reference  String?  @unique
   amenityId  String
   amenity    Amenity  @relation(fields: [amenityId], references: [id])
   residentId String
   resident   Resident @relation(fields: [residentId], references: [id])
+  propertyId String?
+  property   Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
   startTime  DateTime
   endTime    DateTime
+  purpose    String?
+  guestCount Int      @default(0)
+  specialRequests String?
+  attachmentPath String?
+  attachmentName String?
   status     String   @default("PENDING")
+  rejectionReason  String?
+  cancellationReason String?
+  approvedById String?
+  approvedBy User?    @relation("ReservationApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt DateTime?
   fee        Float    @default(0)
+  logs       AmenityReservationLog[]
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+
+  @@index([amenityId, startTime])
+  @@index([residentId])
+}
+
+model AmenityReservationLog {
+  id            String   @id @default(cuid())
+  reservationId String
+  reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  action        String
+  previousStatus String?
+  newStatus     String?
+  remarks       String?
+  performedById String?
+  performedBy   User?    @relation("ReservationLogActor", fields: [performedById], references: [id], onDelete: SetNull)
+  createdAt     DateTime @default(now())
+
+  @@index([reservationId, createdAt])
 }
 
 model Document {
@@ -233,9 +333,13 @@ model Announcement {
   audience      String   @default("ALL")
   pinned        Boolean  @default(false)
   status        String   @default("DRAFT")
+  imageUrl      String?
+  attachmentUrl String?
   publishedById String?
   publishedBy   User?    @relation("PublishedBy", fields: [publishedById], references: [id])
   publishedAt   DateTime?
+  notifications Notification[]
+  deliveryLogs  NotificationDeliveryLog[]
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 }
@@ -274,4 +378,408 @@ model Setting {
   value     String
   group     String   @default("general")
   updatedAt DateTime @updatedAt
+}
+
+model DownloadableForm {
+  id               String   @id @default(cuid())
+  formName         String
+  description      String?
+  category         String   @default("General Forms")
+  originalFilename String
+  storedFilename   String   @unique
+  filePath         String
+  fileType         String
+  fileSize         Int
+  visibility       String   @default("ALL")
+  status           String   @default("DRAFT")
+  uploadedById     String?
+  uploadedBy       User?    @relation("FormUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
+  publishedAt      DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([status])
+  @@index([category])
+}
+
+model FormAuditLog {
+  id        String   @id @default(cuid())
+  formId    String?
+  formName  String
+  action    String
+  actorId   String?
+  actor     User?    @relation("FormAuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  details   String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+/// Billing settings for the association (singleton configuration).
+model BillingSetting {
+  id              String   @id @default(cuid())
+  key             String   @unique
+  value           String
+  group           String   @default("billing")
+  description     String?
+  updatedById     String?
+  updatedBy       User?    @relation(fields: [updatedById], references: [id])
+  updatedAt       DateTime @updatedAt
+  createdAt       DateTime @default(now())
+}
+
+/// History of billing setting changes for audit purposes.
+model BillingSettingHistory {
+  id          String   @id @default(cuid())
+  key         String
+  oldValue    String?
+  newValue    String?
+  changedById String?
+  changedBy   User?    @relation(fields: [changedById], references: [id])
+  changedAt   DateTime @default(now())
+}
+
+/// Tracks billing periods (e.g. "2026-12").
+model BillingPeriod {
+  id          String   @id @default(cuid())
+  period      String   @unique  // e.g. "2026-12"
+  startDate   DateTime
+  endDate     DateTime
+  status      String   @default("OPEN") // OPEN, CLOSED, ARCHIVED
+  duesAmount  Float    @default(0)
+  generatedAt DateTime?
+  generatedById String?
+  generatedBy User?   @relation(fields: [generatedById], references: [id])
+  statements  BillingStatement[]
+  statementOfAccounts StatementOfAccount[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+/// Per-property billing configuration overrides.
+model PropertyBillingConfiguration {
+  id               String   @id @default(cuid())
+  propertyId       String   @unique
+  property         Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  billingStartDate DateTime?
+  customDuesAmount Float?
+  usesLotAreaRate  Boolean  @default(false)
+  ratePerSqMeter   Float    @default(0)
+  lotArea          Float    @default(0)
+  isEligible       Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+/// Main billing statement per property per period.
+model BillingStatement {
+  id                String   @id @default(cuid())
+  referenceNumber   String   @unique
+  periodId          String
+  period            BillingPeriod @relation(fields: [periodId], references: [id])
+  propertyId        String
+  property          Property @relation(fields: [propertyId], references: [id])
+  residentId        String?
+  resident          Resident?   @relation(fields: [residentId], references: [id])
+  userId            String?
+  user              User?       @relation("BillingStatementUser", fields: [userId], references: [id])
+  billingDate       DateTime
+  dueDate           DateTime
+  previousBalance   Float   @default(0)
+  currentDues       Float   @default(0)
+  penalties         Float   @default(0)
+  adjustments       Float   @default(0)
+  payments          Float   @default(0)
+  credits           Float   @default(0)
+  totalAmountDue    Float   @default(0)
+  totalPaid         Float   @default(0)
+  outstandingBalance Float @default(0)
+  status            String  @default("UNPAID") // UNPAID, PARTIALLY_PAID, PAID, OVERDUE, WAIVED, CANCELLED
+  isOverdue         Boolean @default(false)
+  lateFeeApplied    Boolean @default(false)
+  pdfUrl            String?
+  generatedAt       DateTime
+  generatedById     String?
+  generatedBy       User?   @relation("BillingStatementGenerator", fields: [generatedById], references: [id])
+  lineItems         BillingLineItem[]
+  billingPayments   BillingPayment[]
+  billingPenalties  BillingPenalty[]
+  billingAdjustments BillingAdjustment[]
+  paymentAllocations PaymentAllocation[]
+  paymentSubmissions PaymentSubmission[]
+  paymentReceipts   PaymentReceipt[]
+  statementOfAccounts StatementOfAccount[]
+  billingNotifications BillingNotification[]
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([periodId, propertyId])
+  @@index([status])
+  @@index([propertyId])
+  @@index([periodId])
+}
+
+/// Line items on a billing statement for detailed breakdown.
+model BillingLineItem {
+  id             String   @id @default(cuid())
+  statementId    String
+  statement      BillingStatement @relation(fields: [statementId], references: [id], onDelete: Cascade)
+  description    String
+  chargeType     String   @default("DUES") // DUES, PENALTY, ADJUSTMENT, CREDIT, PAYMENT
+  amount         Float
+  referenceId    String?  // links to payment/adjustment/penalty if applicable
+  createdAt      DateTime @default(now())
+}
+
+/// Payments recorded against billing statements.
+model BillingPayment {
+  id               String   @id @default(cuid())
+  referenceNumber  String   @unique
+  statementId      String
+  statement        BillingStatement @relation(fields: [statementId], references: [id])
+  payerId          String?
+  payer            Resident?  @relation(fields: [payerId], references: [id])
+  propertyId       String?
+  property         Property?  @relation(fields: [propertyId], references: [id])
+  amount           Float
+  method           String   @default("Cash")
+  transactionRef   String?
+  proofOfPayment   String?   // URL to uploaded file
+  status           String   @default("PENDING") // PENDING, VERIFIED, REJECTED
+  verifiedById     String?
+  verifiedBy       User?     @relation(fields: [verifiedById], references: [id])
+  verifiedAt       DateTime?
+  notes            String?
+  allocatedAt      DateTime @default(now())
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  allocations      PaymentAllocation[]
+
+  @@index([statementId])
+  @@index([status])
+}
+
+/// Allocation of a payment across multiple statements.
+model PaymentAllocation {
+  id             String   @id @default(cuid())
+  paymentId      String
+  payment        BillingPayment   @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  statementId    String
+  statement      BillingStatement @relation(fields: [statementId], references: [id])
+  amount         Float
+  createdAt      DateTime @default(now())
+}
+
+/// Homeowner-submitted proof of payment awaiting verification.
+model PaymentSubmission {
+  id          String   @id @default(cuid())
+  statementId String
+  statement   BillingStatement @relation(fields: [statementId], references: [id])
+  homeownerId String
+  homeowner   Resident @relation(fields: [homeownerId], references: [id])
+  propertyId  String?
+  property    Property? @relation(fields: [propertyId], references: [id])
+  amount      Float
+  method      String
+  transactionRef String?
+  proofFile   String   // URL to uploaded file
+  submittedAt DateTime @default(now())
+  status      String   @default("PENDING") // PENDING, VERIFIED, REJECTED
+  reviewedById  String?
+  reviewedBy    User?   @relation(fields: [reviewedById], references: [id])
+  reviewedAt    DateTime?
+  reviewNotes   String?
+}
+
+/// Payment receipts generated after verified payments.
+model PaymentReceipt {
+  id           String   @id @default(cuid())
+  receiptNumber String   @unique
+  paymentId    String
+  payment      Payment   @relation(fields: [paymentId], references: [id])
+  statementId  String?
+  statement    BillingStatement? @relation(fields: [statementId], references: [id])
+  amount       Float
+  issuedAt     DateTime @default(now())
+  issuedById   String?
+  issuedBy     User?   @relation(fields: [issuedById], references: [id])
+  propertyId   String?
+  property     Property? @relation(fields: [propertyId], references: [id])
+  residentId   String?
+  resident     Resident? @relation(fields: [residentId], references: [id])
+}
+
+/// Late payment penalties applied to billing statements.
+model BillingPenalty {
+  id            String   @id @default(cuid())
+  statementId   String
+  statement     BillingStatement @relation(fields: [statementId], references: [id], onDelete: Cascade)
+  propertyId    String
+  property      Property @relation(fields: [propertyId], references: [id])
+  residentId    String?
+  resident      Resident? @relation(fields: [residentId], references: [id])
+  penaltyType   String   @default("FIXED") // FIXED, PERCENTAGE
+  penaltyAmount Float
+  basisAmount   Float    @default(0)  // amount the percentage was applied to
+  appliedAt     DateTime @default(now())
+  appliedById   String?
+  appliedBy     User?   @relation("BillingPenaltyApplier", fields: [appliedById], references: [id])
+  reason        String?
+  isWaived      Boolean  @default(false)
+  waivedById    String?
+  waivedBy      User?   @relation("BillingPenaltyWaiver", fields: [waivedById], references: [id])
+  waivedAt      DateTime?
+  waiverReason  String?
+  createdAt     DateTime @default(now())
+}
+
+/// Billing adjustments (debit/credit).
+model BillingAdjustment {
+  id             String   @id @default(cuid())
+  statementId    String?
+  statement      BillingStatement? @relation(fields: [statementId], references: [id], onDelete: SetNull)
+  propertyId     String
+  property       Property @relation(fields: [propertyId], references: [id])
+  residentId     String?
+  resident       Resident? @relation(fields: [residentId], references: [id])
+  adjustmentType String   @default("DEBIT") // DEBIT, CREDIT, WAIVER, REVERSAL, CORRECTION
+  amount         Float
+  reason         String
+  supportingDoc  String?   // URL to uploaded file
+  status         String   @default("PENDING") // PENDING, APPROVED, REJECTED
+  approvedById   String?
+  approvedBy     User?   @relation(fields: [approvedById], references: [id])
+  approvedAt     DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([status])
+  @@index([propertyId])
+}
+
+/// Available credits for a homeowner (from overpayments).
+model HomeownerCredit {
+  id          String   @id @default(cuid())
+  residentId  String
+  resident    Resident @relation(fields: [residentId], references: [id])
+  propertyId  String?
+  property    Property? @relation(fields: [propertyId], references: [id])
+  amount      Float    @default(0)
+  source      String   @default("OVERPAYMENT") // OVERPAYMENT, ADJUSTMENT, REFUND
+  referenceId String?   // links to payment/adjustment if applicable
+  isUsed      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([residentId])
+}
+
+/// Statement of Account records (generated PDFs).
+model StatementOfAccount {
+  id          String   @id @default(cuid())
+  referenceNumber String   @unique
+  statementId String?
+  statement   BillingStatement? @relation(fields: [statementId], references: [id], onDelete: SetNull)
+  residentId  String
+  resident    Resident @relation(fields: [residentId], references: [id])
+  propertyId  String?
+  property    Property? @relation(fields: [propertyId], references: [id])
+  periodId    String?
+  period      BillingPeriod? @relation(fields: [periodId], references: [id])
+  isConsolidated Boolean  @default(false)
+  pdfUrl      String?
+  generatedAt DateTime @default(now())
+  generatedById String?
+  generatedBy User?   @relation(fields: [generatedById], references: [id])
+
+  @@index([residentId])
+  @@index([periodId])
+}
+
+/// Billing notifications sent to homeowners.
+model BillingNotification {
+  id            String   @id @default(cuid())
+  statementId   String?
+  statement     BillingStatement? @relation(fields: [statementId], references: [id], onDelete: SetNull)
+  residentId    String
+  resident      Resident @relation(fields: [residentId], references: [id])
+  propertyId    String?
+  property      Property? @relation(fields: [propertyId], references: [id])
+  notificationType String  @default("BILLING") // BILLING, REMINDER, OVERDUE, PENALTY, PAYMENT_CONFIRMATION, ADJUSTMENT
+  title         String
+  message       String
+  channel       String   @default("IN_APP") // IN_APP, EMAIL, SMS
+  status        String   @default("SENT")
+  sentAt        DateTime @default(now())
+  error         String?
+
+  @@index([residentId])
+  @@index([notificationType])
+}
+
+/// Background job execution log for billing automation.
+model BillingJobLog {
+  id          String   @id @default(cuid())
+  jobType     String   @default("BILL_GENERATION") // BILL_GENERATION, PENALTY_COMPUTATION, OVERDUE_UPDATE, NOTIFICATION, BALANCE_CARRYOVER
+  status      String   @default("RUNNING") // RUNNING, COMPLETED, FAILED
+  startedAt   DateTime @default(now())
+  completedAt DateTime?
+  recordsProcessed Int   @default(0)
+  recordsFailed Int   @default(0)
+  error       String?
+  triggeredBy String?   // "SYSTEM", "ADMIN", or userId
+}
+
+/// Audit log for all billing-related changes.
+model BillingAuditLog {
+  id          String   @id @default(cuid())
+  entityType  String   // BILLING_STATEMENT, PAYMENT, ADJUSTMENT, PENALTY, SETTING
+  entityId    String
+  action      String   // CREATE, UPDATE, DELETE, APPROVE, REJECT, WAIVE, REVERSE
+  previousValues String?  // JSON string
+  newValues     String?   // JSON string
+  changedById String?
+  changedBy   User?   @relation(fields: [changedById], references: [id])
+  changedAt   DateTime @default(now())
+  reason      String?
+
+  @@index([entityType, entityId])
+  @@index([changedAt])
+}
+
+/// Per-user in-app notification. Unique per user + announcement prevents
+/// duplicate notifications when an announcement is republished.
+model Notification {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation("UserNotifications", fields: [userId], references: [id], onDelete: Cascade)
+  homeownerId      String?
+  homeowner        Resident? @relation(fields: [homeownerId], references: [id], onDelete: SetNull)
+  announcementId   String?
+  announcement     Announcement? @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  title            String
+  message          String
+  notificationType String   @default("ANNOUNCEMENT")
+  isRead           Boolean  @default(false)
+  readAt           DateTime?
+  createdAt        DateTime @default(now())
+
+  @@unique([userId, announcementId])
+  @@index([userId, isRead, createdAt])
+}
+
+/// Delivery summary for each notification generation run.
+model NotificationDeliveryLog {
+  id               String   @id @default(cuid())
+  announcementId   String?
+  announcement     Announcement? @relation(fields: [announcementId], references: [id], onDelete: SetNull)
+  announcementTitle String
+  channel          String   @default("IN_APP")
+  status           String   @default("SENT")
+  targeted         Int      @default(0)
+  generated        Int      @default(0)
+  error            String?
+  createdAt        DateTime @default(now())
+
+  @@index([createdAt])
 }

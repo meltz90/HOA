@@ -17,7 +17,7 @@ export function Layout() {
   })).filter((group) => group.items.length > 0);
 
   const current = NAV_GROUPS.flatMap((group) => group.items).find((item) =>
-    item.to === '/' ? location.pathname === '/' : location.pathname.startsWith(item.to),
+    item.end ? location.pathname === item.to : location.pathname.startsWith(item.to),
   );
 
   const initials = user ? `${user.firstName[0] ?? ''}${user.lastName[0] ?? ''}`.toUpperCase() : '?';

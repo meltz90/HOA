@@ -12,12 +12,18 @@ import notificationsRoutes from './routes/notifications.routes.js';
 import reportsRoutes from './routes/reports.routes.js';
 import paymentsRoutes from './routes/payments.routes.js';
 import homeownersRoutes from './routes/homeowners.routes.js';
+import formsRoutes from './routes/forms.routes.js';
+import reservationsRoutes from './routes/reservations.routes.js';
 import resourcesRoutes from './routes/resources.routes.js';
 import metaRoutes from './routes/meta.routes.js';
 import soaRoutes from './routes/soa.routes.js';
 import aiRoutes from './routes/ai.routes.js';
 import publicRoutes from './routes/public.routes.js';
 import uploadsRoutes from './routes/uploads.routes.js';
+import billingSettingsRoutes from './routes/billingSettings.routes.js';
+import billingStatementsRoutes from './routes/billingStatements.routes.js';
+import billingPaymentsRoutes from './routes/billingPayments.routes.js';
+import billingAutomationRoutes from './routes/billingAutomation.routes.js';
 import { ensureUploadsDir, UPLOADS_DIR } from './lib/uploads.js';
 
 export function createApp() {
@@ -45,7 +51,13 @@ export function createApp() {
   app.use('/api/notifications', notificationsRoutes);
   app.use('/api/reports', reportsRoutes);
   app.use('/api/payments', paymentsRoutes);
+  app.use('/api/billing', billingSettingsRoutes);
+  app.use('/api/billing', billingStatementsRoutes);
+  app.use('/api/billing', billingPaymentsRoutes);
+  app.use('/api/billing', billingAutomationRoutes);
+  app.use('/api/reservations', reservationsRoutes);
   app.use('/api/homeowners', homeownersRoutes);
+  app.use('/api/forms', formsRoutes);
   app.use('/api/soa', soaRoutes);
   app.use('/api/ai', aiRoutes);
   app.use('/api/meta', metaRoutes);

@@ -20,9 +20,17 @@ export interface CrudConfig {
   /** Extra where-clause applied to reads (and guarded writes) for this request. */
   scopeWhere?: (req: Request) => Record<string, unknown> | null;
   transformCreate?: (data: Record<string, unknown>, req: Request) => Record<string, unknown>;
-  transformUpdate?: (data: Record<string, unknown>, req: Request) => Record<string, unknown>;
+  transformUpdate?: (
+    data: Record<string, unknown>,
+    req: Request,
+    previous: Record<string, unknown>,
+  ) => Record<string, unknown>;
   afterCreate?: (record: Record<string, unknown>, req: Request) => Promise<void>;
-  afterUpdate?: (record: Record<string, unknown>, req: Request) => Promise<void>;
+  afterUpdate?: (
+    record: Record<string, unknown>,
+    req: Request,
+    previous: Record<string, unknown>,
+  ) => Promise<void>;
   afterDelete?: (record: Record<string, unknown>, req: Request) => Promise<void>;
 }
 
@@ -142,21 +150,19 @@ export function createCrudRouter(config: CrudConfig): Router {
     requirePermission(writePermission),
     asyncHandler(async (req, res) => {
       const scope = config.scopeWhere?.(req) ?? null;
-      if (scope) {
-        const existing = await delegate().findFirst({
-          where: { AND: [{ id: req.params.id }, scope] },
-        });
-        if (!existing) return res.status(404).json({ message: 'Not found' });
-      }
+      const existing = scope
+        ? await delegate().findFirst({ where: { AND: [{ id: req.params.id }, scope] } })
+        : await delegate().findUnique({ where: { id: req.params.id } });
+      if (!existing) return res.status(404).json({ message: 'Not found' });
       let data = pick(req.body ?? {}, config.allowedFields);
-      if (config.transformUpdate) data = config.transformUpdate(data, req);
+      if (config.transformUpdate) data = config.transformUpdate(data, req, existing);
       data = normalizeDates(data);
       const updated = await delegate().update({
         where: { id: req.params.id },
         data,
         include: config.include,
       });
-      if (config.afterUpdate) await config.afterUpdate(updated, req);
+      if (config.afterUpdate) await config.afterUpdate(updated, req, existing);
       res.json(updated);
     }),
   );
@@ -165,15 +171,7 @@ export function createCrudRouter(config: CrudConfig): Router {
     '/:id',
     requirePermission(writePermission),
     asyncHandler(async (req, res) => {
-      const scope = config.scopeWhere?.(req) ?? null;
-      if (scope) {
-        const existing = await delegate().findFirst({
-          where: { AND: [{ id: req.params.id }, scope] },
-        });
-        if (!existing) return res.status(404).json({ message: 'Not found' });
-      }
-      const deleted = await delegate().delete({ where: { id: req.params.id } });
-      if (config.afterDelete) await config.afterDelete(deleted, req);
+      await delegate().delete({ where: { id: req.params.id } });
       res.status(204).end();
     }),
   );

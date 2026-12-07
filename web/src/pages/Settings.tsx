@@ -49,14 +49,9 @@ const LABELS: Record<string, SettingMeta> = {
   contactPhone: { label: 'Contact phone' },
   timezone: { label: 'Time zone', help: 'IANA time zone, e.g. Asia/Manila' },
   dateFormat: { label: 'Date format' },
-  currency: { label: 'Currency', help: 'ISO 4217 code, e.g. PHP' },
-  fiscalYearStart: { label: 'Fiscal year start', help: 'MM-DD format' },
-  lateFeePercent: { label: 'Late fee (%)', type: 'number' },
-  gracePeriodDays: { label: 'Grace period (days)', type: 'number' },
 
   hoaName: { label: 'HOA name' },
   brandName: { label: 'Brand name' },
-  currencySymbol: { label: 'Currency symbol', hidden: true },
   primaryColor: { label: 'Primary color', type: 'color', help: 'Used for buttons and links.' },
   sidebarColor: { label: 'Sidebar color', type: 'color', help: 'Background of the navigation sidebar.' },
   logoPreset: { label: 'Logo preset', hidden: true },
@@ -105,12 +100,11 @@ const LABELS: Record<string, SettingMeta> = {
 };
 
 const GROUP_TITLES: Record<string, string> = {
-  billing: 'Billing & finance',
   customization: 'System customization',
   smtp: 'SMTP & email alerts',
 };
 
-const GROUP_ORDER = ['customization', 'billing', 'smtp'];
+const GROUP_ORDER = ['customization', 'smtp'];
 
 // Keys that should never render in the Settings UI (legacy/unused fields).
 const HIDDEN_KEYS = [
@@ -124,7 +118,6 @@ const HIDDEN_KEYS = [
 const DASHBOARD_CARDS: Array<{ id: string; label: string; hint: string }> = [
   { id: 'properties', label: 'Properties', hint: 'Units on record in the community' },
   { id: 'residents', label: 'Residents', hint: 'Owners and tenants' },
-  { id: 'billing', label: 'Billing Dues', hint: 'Outstanding balances' },
   { id: 'payments', label: 'Recent Payments', hint: 'Latest collections' },
   { id: 'collection_rate', label: 'Collection Rate', hint: 'Billed vs paid' },
   { id: 'expenses', label: 'Expenses', hint: 'Recorded expenses' },
@@ -446,7 +439,7 @@ export function Settings() {
         <div>
           <h1>Settings</h1>
           <p>
-            Configure your organization profile, billing rules, branding, and email alerts.
+            Configure your organization profile, branding, and email alerts.
           </p>
         </div>
       </div>
@@ -463,7 +456,7 @@ export function Settings() {
         <div className="card card-pad empty">No settings have been configured yet.</div>
       ) : (
         groupEntries
-          .filter(([group]) => group !== 'general')
+          .filter(([group]) => !['general', 'billing'].includes(group))
           .map(([group, keys]) => {
           const status = groupStatus[group];
           return (

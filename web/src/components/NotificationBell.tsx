@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { Badge, formatLabel, toneFor } from './Badge';
 
-type NotificationType = 'billing' | 'reservation' | 'request' | 'complaint';
+type NotificationType = 'billing' | 'reservation' | 'request' | 'complaint' | 'announcement';
 
 interface NotificationItem {
   id: string;
@@ -13,6 +13,8 @@ interface NotificationItem {
   status: string;
   link: string;
   createdAt: string;
+  notificationId?: string;
+  isRead?: boolean;
 }
 
 interface NotificationResponse {
@@ -28,6 +30,7 @@ const TYPE_ICON: Record<NotificationType, string> = {
   reservation: '📅',
   request: '🛠️',
   complaint: '⚠️',
+  announcement: '📢',
 };
 
 const TYPE_LABEL: Record<NotificationType, string> = {
@@ -35,6 +38,7 @@ const TYPE_LABEL: Record<NotificationType, string> = {
   reservation: 'Reservation',
   request: 'Request',
   complaint: 'Complaint',
+  announcement: 'Announcement',
 };
 
 function loadReadIds(): string[] {
@@ -75,7 +79,9 @@ export function NotificationBell() {
       const result = await api<NotificationResponse>('/notifications');
       setItems(result.items);
       setReadIds((current) => {
-        const valid = new Set(result.items.map((item) => item.id));
+        const valid = new Set(
+          result.items.filter((item) => !item.notificationId).map((item) => item.id),
+        );
         const next = current.filter((id) => valid.has(id));
         if (next.length !== current.length) saveReadIds(next);
         return next;
@@ -107,18 +113,48 @@ export function NotificationBell() {
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
-  const unread = items.filter((item) => !readIds.includes(item.id));
+  const isUnread = (item: NotificationItem) =>
+    item.notificationId ? !item.isRead : !readIds.includes(item.id);
+
+  const unread = items.filter(isUnread);
   const badge = unread.length;
   const unreadTypes = new Set(unread.map((item) => item.type));
 
-  const markAllRead = () => {
-    const ids = items.map((item) => item.id);
-    saveReadIds(ids);
-    setReadIds(ids);
+  const markAllRead = async () => {
+    const computedIds = items.filter((item) => !item.notificationId).map((item) => item.id);
+    const next = [...new Set([...readIds, ...computedIds])];
+    saveReadIds(next);
+    setReadIds(next);
+
+    if (items.some((item) => item.notificationId && !item.isRead)) {
+      try {
+        await api('/notifications/read-all', { method: 'POST' });
+        setItems((current) =>
+          current.map((item) =>
+            item.notificationId ? { ...item, isRead: true, status: 'READ' } : item,
+          ),
+        );
+      } catch {
+        // keep local state; the next poll will refresh it
+      }
+    }
   };
 
-  const openItem = (item: NotificationItem) => {
-    if (!readIds.includes(item.id)) {
+  const openItem = async (item: NotificationItem) => {
+    if (item.notificationId) {
+      if (!item.isRead) {
+        try {
+          await api(`/notifications/${item.notificationId}/read`, { method: 'POST' });
+          setItems((current) =>
+            current.map((row) =>
+              row.id === item.id ? { ...row, isRead: true, status: 'READ' } : row,
+            ),
+          );
+        } catch {
+          // navigation still works if marking read failed
+        }
+      }
+    } else if (!readIds.includes(item.id)) {
       const next = [...readIds, item.id];
       saveReadIds(next);
       setReadIds(next);
@@ -176,8 +212,15 @@ export function NotificationBell() {
 
             {items.length > 0 ? (
               <div className="notif-types">
-                {(['billing', 'reservation', 'request', 'complaint'] as NotificationType[]).map(
-                  (type) => {
+                {(
+                  [
+                    'announcement',
+                    'billing',
+                    'reservation',
+                    'request',
+                    'complaint',
+                  ] as NotificationType[]
+                ).map((type) => {
                     const count = unread.filter((item) => item.type === type).length;
                     if (count === 0 && !items.some((item) => item.type === type)) return null;
                     return (
@@ -190,8 +233,7 @@ export function NotificationBell() {
                         <b>{count}</b>
                       </span>
                     );
-                  },
-                )}
+                  })}
               </div>
             ) : null}
 
@@ -205,13 +247,13 @@ export function NotificationBell() {
                 </div>
               ) : (
                 items.map((item) => {
-                  const isUnread = !readIds.includes(item.id);
+                  const unreadItem = isUnread(item);
                   return (
                     <button
                       key={item.id}
                       type="button"
-                      className={`notif-item ${isUnread ? 'is-unread' : ''}`}
-                      onClick={() => openItem(item)}
+                      className={`notif-item ${unreadItem ? 'is-unread' : ''}`}
+                      onClick={() => void openItem(item)}
                     >
                       <span className={`notif-icon notif-icon-${item.type}`} aria-hidden="true">
                         {TYPE_ICON[item.type]}
@@ -224,14 +266,26 @@ export function NotificationBell() {
                         <span className="notif-time">{timeAgo(item.createdAt)}</span>
                         <Badge tone={toneFor(item.status)}>{formatLabel(item.status)}</Badge>
                       </span>
-                      {isUnread ? <span className="notif-dot" aria-label="Unread" /> : null}
+                      {unreadItem ? <span className="notif-dot" aria-label="Unread" /> : null}
                     </button>
                   );
                 })
               )}
             </div>
 
-            <div className="notif-foot">Updates automatically · new items appear here</div>
+            <div className="notif-foot">
+              <span>Updates automatically · new items appear here</span>
+              <button
+                type="button"
+                className="notif-mark"
+                onClick={() => {
+                  setOpen(false);
+                  navigate('/notifications');
+                }}
+              >
+                View all notifications
+              </button>
+            </div>
           </div>
         </>
       ) : null}

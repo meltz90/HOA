@@ -59,4 +59,6 @@ export interface ResourceConfig {
   allowCreate?: boolean;
   allowEdit?: boolean;
   allowDelete?: boolean;
+  /** Optional function returning a pre-delete check endpoint URL for a record ID. */
+  canDeleteEndpoint?: (recordId: string) => string | undefined;
 }

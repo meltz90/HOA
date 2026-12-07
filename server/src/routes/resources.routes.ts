@@ -1,10 +1,13 @@
 import { Router } from 'express';
 import { createCrudRouter } from '../lib/crud.js';
 import { prisma } from '../lib/prisma.js';
+import amenityBlocksRoutes from './amenityBlocks.routes.js';
+import { notifyAnnouncement } from '../lib/announcementNotifications.js';
+import { authenticate, requirePermission } from '../middleware/auth.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
 import {
   ownInvoiceWhere,
   ownPropertyRecordWhere,
-  ownReservationWhere,
   ownResidentWhere,
 } from '../lib/homeownerScope.js';
 
@@ -208,44 +211,143 @@ router.use(
   }),
 );
 
+router.use('/amenities/:amenityId/blocks', amenityBlocksRoutes);
+
+const AMENITY_NUMBER_FIELDS = [
+  'capacity',
+  'fee',
+  'minDurationMinutes',
+  'maxDurationMinutes',
+  'advanceBookingDays',
+  'maxAdvanceDays',
+  'cancellationHours',
+];
+
+function withAmenityNumbers(
+  data: Record<string, unknown>,
+  isCreate: boolean,
+): Record<string, unknown> {
+  const next = { ...data };
+  for (const field of AMENITY_NUMBER_FIELDS) {
+    if (isCreate || next[field] !== undefined) next[field] = Number(next[field]) || 0;
+  }
+  if (isCreate) {
+    next.minDurationMinutes = Number(next.minDurationMinutes) || 60;
+    next.maxDurationMinutes = Number(next.maxDurationMinutes) || 240;
+    next.maxAdvanceDays = Number(next.maxAdvanceDays) || 30;
+    next.cancellationHours = Number(next.cancellationHours) || 24;
+  }
+  if (Array.isArray(next.operatingDays)) next.operatingDays = next.operatingDays.map(String);
+  return next;
+}
+
 router.use(
   '/amenities',
   createCrudRouter({
     model: 'amenity',
     readPermission: 'amenities.view',
-    searchFields: ['name', 'description'],
+    searchFields: ['name', 'description', 'location'],
     filterFields: ['status'],
-    allowedFields: ['name', 'description', 'capacity', 'fee', 'status'],
+    allowedFields: [
+      'name',
+      'description',
+      'location',
+      'imageUrl',
+      'capacity',
+      'fee',
+      'status',
+      'operatingDays',
+      'openingTime',
+      'closingTime',
+      'minDurationMinutes',
+      'maxDurationMinutes',
+      'advanceBookingDays',
+      'maxAdvanceDays',
+      'rules',
+      'cancellationPolicy',
+      'cancellationHours',
+      'allowCancellation',
+      'requiresApproval',
+      'maintenanceNote',
+    ],
     orderBy: { name: 'asc' },
-    transformCreate: (data) => ({
-      ...data,
-      capacity: Number(data.capacity) || 0,
-      fee: Number(data.fee) || 0,
-    }),
-    transformUpdate: (data) => ({
-      ...data,
-      capacity: data.capacity === undefined ? undefined : Number(data.capacity) || 0,
-      fee: data.fee === undefined ? undefined : Number(data.fee) || 0,
-    }),
+    transformCreate: (data) => withAmenityNumbers(data, true),
+    transformUpdate: (data) => withAmenityNumbers(data, false),
   }),
 );
 
-router.use(
-  '/reservations',
-  createCrudRouter({
-    model: 'reservation',
-    readPermission: 'amenities.view',
-    searchFields: ['status'],
-    filterFields: ['amenityId', 'residentId', 'status'],
-    allowedFields: ['amenityId', 'residentId', 'startTime', 'endTime', 'status', 'fee'],
-    scopeWhere: ownReservationWhere,
-    include: {
-      amenity: { select: { id: true, name: true } },
-      resident: { select: { id: true, firstName: true, lastName: true } },
-    },
-    transformCreate: (data) => ({ ...data, fee: Number(data.fee) || 0 }),
-    transformUpdate: (data) =>
-      data.fee === undefined ? data : { ...data, fee: Number(data.fee) || 0 },
+/** Check whether a property can be deleted (no residents, invoices, violations, work orders, reservations, or homeowner assignments). */
+router.get(
+  '/properties/:propertyId/can-delete',
+  requirePermission('properties.manage'),
+  asyncHandler(async (req, res) => {
+    const [
+      residents,
+      invoices,
+      violations,
+      workOrders,
+      reservations,
+      homeownerProps,
+    ] = await Promise.all([
+      prisma.resident.count({ where: { propertyId: req.params.propertyId } }),
+      prisma.invoice.count({ where: { propertyId: req.params.propertyId } }),
+      prisma.violation.count({ where: { propertyId: req.params.propertyId } }),
+      prisma.workOrder.count({ where: { propertyId: req.params.propertyId } }),
+      prisma.reservation.count({ where: { propertyId: req.params.propertyId } }),
+      prisma.homeownerProperty.count({ where: { propertyId: req.params.propertyId } }),
+    ]);
+    const totalCount = residents + invoices + violations + workOrders + reservations + homeownerProps;
+    const canDelete = totalCount === 0;
+    return res.json({
+      canDelete,
+      totalCount,
+      reason:
+        totalCount > 0
+          ? `Cannot delete property: ${totalCount} dependent record(s) found (residents, invoices, violations, work orders, reservations, or property assignments). Deactivate the property instead to preserve history.`
+          : null,
+    });
+  }),
+);
+
+/** Check whether a resident can be deleted (no reservations). */
+router.get(
+  '/residents/:residentId/can-delete',
+  requirePermission('residents.manage'),
+  asyncHandler(async (req, res) => {
+    const reservationCount = await prisma.reservation.count({
+      where: { residentId: req.params.residentId },
+    });
+    const canDelete = reservationCount === 0;
+    return res.json({
+      canDelete,
+      activeCount: reservationCount,
+      totalCount: reservationCount,
+      reason:
+        reservationCount > 0
+          ? `${reservationCount} reservation(s) exist for this resident. Cancel or complete them first, or deactivate the resident instead.`
+          : null,
+    });
+  }),
+);
+
+/** Check whether an invoice can be deleted (no payments). */
+router.get(
+  '/invoices/:invoiceId/can-delete',
+  requirePermission('billing.manage'),
+  asyncHandler(async (req, res) => {
+    const paymentCount = await prisma.payment.count({
+      where: { invoiceId: req.params.invoiceId },
+    });
+    const canDelete = paymentCount === 0;
+    return res.json({
+      canDelete,
+      activeCount: paymentCount,
+      totalCount: paymentCount,
+      reason:
+        paymentCount > 0
+          ? `${paymentCount} payment(s) exist for this invoice. Remove or adjust them first, or void the invoice instead.`
+          : null,
+    });
   }),
 );
 
@@ -262,6 +364,42 @@ router.use(
   }),
 );
 
+const ANNOUNCEMENT_NOTIFY_FIELDS = [
+  'notifyHomeowners',
+  'notifyAudience',
+  'notifyResidentIds',
+  'notifyProperties',
+  'notifyUpdate',
+];
+
+function stripNotifyFields(data: Record<string, unknown>): Record<string, unknown> {
+  const next = { ...data };
+  for (const field of ANNOUNCEMENT_NOTIFY_FIELDS) delete next[field];
+  return next;
+}
+
+function notifyOptions(req: any) {
+  return {
+    audience: String(req.body?.notifyAudience ?? 'ALL'),
+    residentIds: Array.isArray(req.body?.notifyResidentIds)
+      ? req.body.notifyResidentIds.map(String)
+      : [],
+    properties: String(req.body?.notifyProperties ?? ''),
+  };
+}
+
+function wantsNotify(req: any): boolean {
+  const value = req.body?.notifyHomeowners;
+  return value !== false && value !== 'false';
+}
+
+function announcementScope(req: any): Record<string, unknown> | null {
+  const permissions = req.user?.role.permissions ?? [];
+  const canManage =
+    permissions.includes('*') || permissions.includes('announcements.manage');
+  return canManage ? null : { status: 'PUBLISHED' };
+}
+
 router.use(
   '/announcements',
   createCrudRouter({
@@ -269,17 +407,60 @@ router.use(
     readPermission: 'announcements.view',
     searchFields: ['title', 'body'],
     filterFields: ['status', 'audience'],
-    allowedFields: ['title', 'summary', 'body', 'category', 'audience', 'pinned', 'status'],
+    allowedFields: [
+      'title',
+      'summary',
+      'body',
+      'category',
+      'audience',
+      'pinned',
+      'status',
+      'imageUrl',
+      'attachmentUrl',
+      ...ANNOUNCEMENT_NOTIFY_FIELDS,
+    ],
     include: { publishedBy: { select: userSelect } },
-    transformCreate: (data, req) => ({
-      ...data,
-      publishedById: data.status === 'PUBLISHED' ? req.user?.id : undefined,
-      publishedAt: data.status === 'PUBLISHED' ? new Date() : undefined,
-    }),
-    transformUpdate: (data, req) =>
-      data.status === 'PUBLISHED'
-        ? { ...data, publishedById: req.user?.id, publishedAt: new Date() }
-        : data,
+    scopeWhere: announcementScope,
+    transformCreate: (data, req) => {
+      const clean = stripNotifyFields(data);
+      return {
+        ...clean,
+        publishedById: clean.status === 'PUBLISHED' ? req.user?.id : undefined,
+        publishedAt: clean.status === 'PUBLISHED' ? new Date() : undefined,
+      };
+    },
+    transformUpdate: (data, req, previous) => {
+      const clean = stripNotifyFields(data);
+      if (clean.status !== 'PUBLISHED') return clean;
+      return {
+        ...clean,
+        publishedById: (previous.publishedById as string | null) ?? req.user?.id,
+        publishedAt: (previous.publishedAt as Date | null) ?? new Date(),
+      };
+    },
+    afterCreate: async (record, req) => {
+      if (record.status === 'PUBLISHED' && wantsNotify(req)) {
+        await notifyAnnouncement(
+          record as { id: string; title: string; audience: string },
+          notifyOptions(req),
+        );
+      }
+    },
+    afterUpdate: async (record, req, previous) => {
+      const justPublished =
+        previous.status !== 'PUBLISHED' && record.status === 'PUBLISHED';
+      const explicitUpdate = Boolean(req.body?.notifyUpdate);
+      if (
+        record.status === 'PUBLISHED' &&
+        wantsNotify(req) &&
+        (justPublished || explicitUpdate)
+      ) {
+        await notifyAnnouncement(
+          record as { id: string; title: string; audience: string },
+          notifyOptions(req),
+        );
+      }
+    },
   }),
 );
 

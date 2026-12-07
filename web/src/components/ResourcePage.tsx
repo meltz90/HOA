@@ -6,6 +6,8 @@ import { reportError } from '../lib/errorPopup';
 import type { FieldDef, Option, ResourceConfig } from '../types';
 import { Badge, formatLabel, toneFor } from './Badge';
 import { FormField } from './FormField';
+import { GenericDeleteModal } from './GenericDeleteModal';
+import { GenericEditModal } from './GenericEditModal';
 import { Modal } from './Modal';
 
 function getValue(item: any, path: string): any {
@@ -82,7 +84,8 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
   const [query, setQuery] = useState('');
   const [relationOptions, setRelationOptions] = useState<Record<string, Option[]>>({});
   const [modalOpen, setModalOpen] = useState(false);
-  const [editing, setEditing] = useState<any | null>(null);
+  const [editingItem, setEditingItem] = useState<any | null>(null);
+  const [deletingItem, setDeletingItem] = useState<any | null>(null);
   const [form, setForm] = useState<Record<string, any>>({});
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -162,17 +165,14 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
       navigate(config.createPath);
       return;
     }
-    setEditing(null);
     setForm(initialForm());
     setFormError('');
     setModalOpen(true);
   }
 
   function openEdit(item: any) {
-    setEditing(item);
-    setForm(initialForm(item));
+    setEditingItem(item);
     setFormError('');
-    setModalOpen(true);
   }
 
   function optionsFor(field: FieldDef): Option[] {
@@ -214,11 +214,7 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
         payload[field.name] = value;
       }
 
-      if (editing) {
-        await api(`${config.endpoint}/${editing.id}`, { method: 'PATCH', body: payload });
-      } else {
-        await api(config.endpoint, { method: 'POST', body: payload });
-      }
+      await api(config.endpoint, { method: 'POST', body: payload });
 
       setModalOpen(false);
       await load();
@@ -230,21 +226,7 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
   }
 
   async function remove(item: any) {
-    if (!window.confirm(`Delete this ${config.singular.toLowerCase()}? This cannot be undone.`)) {
-      return;
-    }
-    setSaving(true);
-    setFormError('');
-    try {
-      await api(`${config.endpoint}/${item.id}`, { method: 'DELETE' });
-      await load();
-    } catch (err) {
-      const msg = err instanceof ApiError ? err.message : 'Unable to delete record';
-      setFormError(msg);
-      reportError(err, { source: 'api' });
-    } finally {
-      setSaving(false);
-    }
+    setDeletingItem(item);
   }
 
   const allowCreate = (config.allowCreate ?? true) && canManage;
@@ -370,9 +352,32 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
         )}
       </div>
 
-      {modalOpen ? (
+      {editingItem ? (
+        <GenericEditModal
+          resource={config.endpoint.replace('/', '')}
+          record={editingItem}
+          fields={config.fields}
+          relationOptions={relationOptions}
+          onSaved={() => {
+            setEditingItem(null);
+            void load();
+          }}
+          onClose={() => setEditingItem(null)}
+        />
+      ) : deletingItem ? (
+        <GenericDeleteModal
+          resource={config.endpoint.replace('/', '')}
+          record={deletingItem}
+          canDeleteEndpoint={config.canDeleteEndpoint?.(deletingItem.id)}
+          onDeleted={() => {
+            setDeletingItem(null);
+            void load();
+          }}
+          onClose={() => setDeletingItem(null)}
+        />
+      ) : modalOpen ? (
         <Modal
-          title={editing ? `Edit ${config.singular}` : `New ${config.singular}`}
+          title={`New ${config.singular}`}
           onClose={() => setModalOpen(false)}
           footer={
             <>
@@ -391,9 +396,7 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
                   field={field}
                   value={form[field.name]}
                   options={optionsFor(field)}
-                  required={
-                    field.name === 'password' && editing ? false : field.required
-                  }
+                  required={field.required}
                   onChange={(name, value) =>
                     setForm((current) => ({ ...current, [name]: value }))
                   }
@@ -409,13 +412,10 @@ export function ResourcePage({ config }: { config: ResourceConfig }) {
                 className="btn btn-primary"
                 disabled={saving}
               >
-                {saving ? 'Saving…' : editing ? 'Save changes' : `Create ${config.singular}`}
+                {saving ? 'Saving…' : `Create ${config.singular}`}
               </button>
             </div>
           </form>
-          {editing && DetailsComponent ? (
-            <DetailsComponent item={editing} onChanged={() => void load()} />
-          ) : null}
         </Modal>
       ) : null}
     </div>

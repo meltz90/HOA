@@ -31,7 +31,8 @@ maintenance, facilities, communications, and administration.
 | Amenities               | Shared facilities and their availability                           |
 | Reservations            | Facility bookings by residents                                     |
 | Documents               | Bylaws, policies, minutes, forms (URL-based library)               |
-| Announcements           | Draft/publish notices to residents                                 |
+| Downloadable Forms      | Admin-managed official forms with secure download and preview      |
+| Announcements           | Draft/publish notices to residents, with automatic notifications    |
 | Meetings                | Board/community meetings, agendas, minutes                         |
 | Workforce & Payroll     | Attendance, daily rates, cash advances, and net pay                |
 | AI Assistant            | Community Q&A (optional Gemini integration)                        |
@@ -156,11 +157,42 @@ Seeded roles:
 | ------------- | ----------------------------------------------------------------- |
 | Administrator | Full access (`*`)                                                 |
 | Board Member  | Read access across modules, plus announcements and meetings       |
-| Staff         | Day-to-day operations (no users/roles/settings/reports)           |
-| Homeowner     | Self-service read access to community information                 |
+| Staff         | Day-to-day operations including reservation approvals; no amenity configuration, users, roles, settings, or reports |
+| Homeowner     | Self-service read access to community information, amenity reservations, and own billing              |
 
 Custom roles can be created under **Roles & Permissions**. Select `*` on a role
 for unrestricted access.
+
+### Amenity RBAC
+
+Amenity configuration and reservation approval are split into two permissions:
+
+| Permission        | Who holds it | What it allows                                                         |
+| ----------------- | ------------ | ---------------------------------------------------------------------- |
+| `amenities.manage`| Administrator only | Create/edit/delete amenities, operating hours, fees, capacity, rules, blocked dates |
+| `reservations.manage` | Administrator, Staff | Approve, reject, cancel, and complete reservation requests            |
+
+Staff can view amenities and process reservation requests but cannot change
+amenity configuration. Homeowners can view active amenities, check available
+time slots, submit reservation requests, and track their own reservations —
+they cannot approve or configure anything.
+
+#### Edit & Delete modals
+
+Administrators manage amenities from **Amenities → Manage Amenities**:
+
+- **Edit**: Click **Edit** on any amenity to open a popup modal pre-populated
+  with the amenity's current details. Modify name, description, location,
+  image, capacity, operating hours, reservation fees, rules, availability
+  status, and more. Unsaved changes trigger a confirmation before closing.
+  Saving refreshes the listing automatically and shows a success notification.
+- **Delete**: Click **Delete** to open a confirmation modal. The system checks
+  for existing reservations first:
+  - Active (pending/approved) reservations block deletion with a clear message.
+  - Historical (completed/cancelled) reservations also block deletion to
+    preserve history; deactivation is recommended instead.
+  - Amenities with no reservations can be deleted immediately.
+- All create, edit, and delete actions are audited to the server log.
 
 ## Homeowner registration & accounts
 
@@ -209,6 +241,49 @@ backward compatibility and is backfilled into the junction table on startup.
 - Homeowners see all assigned properties and can switch between them on the
   dashboard and statement of account. One login account covers every property.
 
+### Downloadable forms
+
+The Documents page has two tabs: **My Documents** (the existing library) and
+**Downloadable Forms**. Administrators manage forms from **Documents → Manage
+Downloadable Forms**.
+
+- Files are stored in `server/storage/forms` (git-ignored, never served
+  statically) with random stored filenames; the database keeps the original
+  filename, type, size and metadata.
+- Supported: PDF, DOC, DOCX, XLS, XLSX, JPG, JPEG, PNG · maximum 10 MB.
+- Uploads are validated by extension and MIME type. Downloads and previews go
+  through authenticated endpoints (`/forms/:id/download`, `/forms/:id/preview`)
+  so server paths are never exposed.
+- Forms are DRAFT, PUBLISHED or ARCHIVED. Only published forms are visible to
+  homeowners; archived forms are hidden. Visibility can be restricted to
+  homeowners only.
+- PDF and image forms can be previewed inline; all forms download with their
+  original filename.
+- Every upload, edit, file replacement, publish/unpublish/archive and delete is
+  recorded in `FormAuditLog` with the administrator and timestamp.
+- Permissions: `documents.view` to browse/download, `documents.manage` to
+  upload, edit, publish or delete.
+
+### Announcement notifications
+
+Publishing an announcement automatically creates in-app notifications for
+eligible homeowners:
+
+- Draft announcements never notify.
+- The announcement form has **Notify homeowners** (default Yes), a notification
+  audience (all active homeowners, selected homeowners, or selected block/lot
+  properties), and **Notify homeowners about this update** for explicit
+  re-notification on edits.
+- Only active homeowner accounts with a linked resident profile receive
+  notifications; the announcement audience (`Owners`/`Tenants`) narrows it.
+- `Notification` rows are unique per user + announcement, so republishing never
+  duplicates them. `NotificationDeliveryLog` records each run (channel, status,
+  targeted, generated, errors) and is shown on the announcement detail page for
+  administrators.
+- The bell polls every minute, shows unread counts, marks notifications read on
+  click, and links to the announcement detail page (`/announcements/:id`).
+- Homeowners only see published announcements; drafts are filtered server-side.
+
 ## Root scripts
 
 | Script              | Description                                  |
@@ -233,6 +308,9 @@ GET    /homeowners/me              GET  /homeowners/me/dashboard
 POST   /homeowners/register        POST /homeowners/:residentId/resend-activation
 GET/POST /homeowners/:residentId/properties
 DELETE /homeowners/:residentId/properties/:assignmentId
+GET    /reservations            POST   /reservations
+POST   /reservations/:id/approve  POST   /reservations/:id/reject
+POST   /reservations/:id/cancel    POST   /reservations/:id/complete
 GET    /dashboard/stats
 GET    /reports/financial
 GET/PUT /settings
@@ -244,6 +322,11 @@ GET/POST/PATCH/DELETE /users, /roles
 GET/POST/PATCH/DELETE /properties, /residents, /invoices, /expenses, /violations, /work-orders,
                       /amenities, /reservations, /documents,
                       /announcements, /meetings, /workforce
+GET/POST/PATCH/DELETE /forms          (multipart upload for the file)
+GET    /forms/:id/download           GET  /forms/:id/preview
+GET    /forms/audit
+POST   /notifications/:id/read       POST /notifications/read-all
+GET    /notifications/audit
 GET/POST/DELETE /payments          (create adjusts invoice balance)
 GET    /meta/permissions
 ```
