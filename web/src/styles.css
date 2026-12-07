@@ -1021,6 +1021,34 @@ table.table {
   width: auto;
 }
 
+/* Permission category headers in roles permissions grid */
+.permission-category-header {
+  grid-column: 1 / -1;
+  padding: 8px 12px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 6px;
+}
+
+.permissions-grid {
+  grid-template-columns: 1fr;
+}
+
+.permissions-grid .checkbox-item {
+  justify-content: flex-start;
+}
+
+/* Ensure category headers span full width in permissions grid */
+.permissions-grid .permission-category-header {
+  grid-column: 1 / -1;
+}
+
 /* Modal */
 .modal-overlay {
   position: fixed;

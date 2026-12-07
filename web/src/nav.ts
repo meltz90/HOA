@@ -29,8 +29,9 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: '/billing/dashboard', label: 'Billing Dashboard', icon: '📊', permission: 'billing.view' },
       { to: '/billing/monthly', label: 'Monthly Dues', icon: '🧾', permission: 'billing.view' },
       { to: '/billing/my-billing', label: 'My Monthly Dues', icon: '💳', permission: 'billing.view' },
-      { to: '/billing/payments', label: 'Payments', icon: '💵', permission: 'billing.manage' },
+      { to: '/billing/payments', label: 'Payments', icon: '💵', permission: 'billing.view' },
       { to: '/billing/settings', label: 'Billing Settings', icon: '⚙️', permission: 'billing.settings' },
+      { to: '/notifications', label: 'Notifications', icon: '🔔', permission: 'billing.view' },
     ],
   },
   {

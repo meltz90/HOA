@@ -141,7 +141,7 @@ router.get(
     const payments = await prisma.billingPayment.findMany({
       where,
       include: {
-        statement: { select: { referenceNumber: true, propertyId: true } },
+        statement: { select: { referenceNumber: true, propertyId: true, period: { select: { period: true } }, totalAmountDue: true, outstandingBalance: true } },
         payer: { select: { firstName: true, lastName: true } },
         property: { select: { code: true, block: true, lot: true } },
       },

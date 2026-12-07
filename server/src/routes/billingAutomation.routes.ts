@@ -18,7 +18,7 @@ router.use(authenticate);
  * Admin only. Checks for duplicates before creating.
  */
 router.post(
-  '/billing/automation/generate',
+  '/automation/generate',
   requirePermission('billing.settings'),
   asyncHandler(async (req, res) => {
     const { period, startDate, endDate } = z.object({
@@ -54,7 +54,7 @@ router.post(
  * Admin only.
  */
 router.post(
-  '/billing/automation/reminders',
+  '/automation/reminders',
   requirePermission('billing.settings'),
   asyncHandler(async (_req, res) => {
     const result = await sendPaymentReminders();
@@ -67,7 +67,7 @@ router.post(
  * Admin only.
  */
 router.post(
-  '/billing/automation/overdue',
+  '/automation/overdue',
   requirePermission('billing.settings'),
   asyncHandler(async (_req, res) => {
     const count = await updateOverdueStatus();
@@ -80,7 +80,7 @@ router.post(
  * Admin only.
  */
 router.get(
-  '/billing/automation/status',
+  '/automation/status',
   requirePermission('billing.settings'),
   asyncHandler(async (_req, res) => {
     const settings = await readBillingSettings();

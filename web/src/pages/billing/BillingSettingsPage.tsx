@@ -106,7 +106,7 @@ export function BillingSettingsPage() {
   useEffect(() => {
     if (!canManage) return;
     setLoading(true);
-    api<{ settings: Record<string, string> }>('/api/billing/settings')
+    api<{ settings: Record<string, string> }>('/billing/')
       .then((response) => setSettings(response.settings as unknown as BillingSettings))
       .catch((err) => setError(err instanceof ApiError ? err.message : 'Unable to load settings'))
       .finally(() => setLoading(false));
@@ -187,7 +187,7 @@ export function BillingSettingsPage() {
     setError('');
     setNotice('');
     try {
-      await api('/api/billing/settings', {
+      await api('/billing/', {
         method: 'PUT',
         body: { settings },
       });

@@ -1,9 +1,10 @@
 import type { FieldDef, Option } from '../types';
+import { PermissionOption } from '../lib/permissions';
 
 interface FormFieldProps {
   field: FieldDef;
   value: any;
-  options: Option[];
+  options: Option[] | PermissionOption[];
   onChange: (name: string, value: unknown) => void;
   required?: boolean;
 }
@@ -22,22 +23,32 @@ export function FormField({ field, value, options, onChange, required }: FormFie
           {field.label}
           {isRequired ? <span className="req">*</span> : null}
         </label>
-        <div className="checkbox-grid" id={id}>
-          {options.map((option) => (
-            <label className="checkbox-item" key={option.value}>
-              <input
-                type="checkbox"
-                checked={selected.includes(option.value)}
-                onChange={(event) => {
-                  const next = event.target.checked
-                    ? [...selected, option.value]
-                    : selected.filter((item) => item !== option.value);
-                  onChange(field.name, next);
-                }}
-              />
-              {option.label}
-            </label>
-          ))}
+        <div className={`checkbox-grid ${spanClass ? '' : 'permissions-grid'}`} id={id}>
+          {options.map((option, index) => {
+            // If this is a permission option with category header, render category header
+            if ((option as PermissionOption).isCategoryHeader && index > 0) {
+              return (
+                <div key={option.value} className="permission-category-header">
+                  {option.label}
+                </div>
+              );
+            }
+            return (
+              <label className="checkbox-item" key={option.value}>
+                <input
+                  type="checkbox"
+                  checked={selected.includes(option.value)}
+                  onChange={(event) => {
+                    const next = event.target.checked
+                      ? [...selected, option.value]
+                      : selected.filter((item) => item !== option.value);
+                    onChange(field.name, next);
+                  }}
+                />
+                {option.label}
+              </label>
+            );
+          })}
         </div>
         {field.help ? <div className="field-help">{field.help}</div> : null}
       </div>

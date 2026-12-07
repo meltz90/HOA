@@ -49,8 +49,8 @@ export function MonthlyBillingPage() {
     setLoading(true);
     setError('');
     Promise.all([
-      api<{ items: BillingStatement[] }>('/api/billing/statements'),
-      api<{ items: BillingPeriod[] }>('/api/billing/periods'),
+      api<{ items: BillingStatement[] }>('/billing/statements'),
+      api<{ items: BillingPeriod[] }>('/billing/periods'),
     ])
       .then(([stmtResp, periodResp]) => {
         setStatements(stmtResp.items);
@@ -79,13 +79,13 @@ export function MonthlyBillingPage() {
         return;
       }
 
-      await api('/api/billing/statements/generate', {
+      await api('/billing/statements/generate', {
         method: 'POST',
         body: { periodId: period.period, startDate: period.startDate, endDate: period.endDate },
       });
       setNotice('Billing statements generated successfully.');
       // Refresh
-      const stmtResp = await api<{ items: BillingStatement[] }>('/api/billing/statements');
+      const stmtResp = await api<{ items: BillingStatement[] }>('/billing/statements');
       setStatements(stmtResp.items);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Unable to generate billing');

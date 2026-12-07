@@ -42,6 +42,19 @@ router.get(
       ];
     }
 
+    // Homeowners can only see their own statements
+    if (req.user?.role.name === 'Homeowner') {
+      const resident = await prisma.resident.findUnique({
+        where: { userId: req.user.id },
+        select: { id: true },
+      });
+      if (resident) {
+        where.residentId = resident.id;
+      } else {
+        where.residentId = 'no-resident-found';
+      }
+    }
+
     const statements = await prisma.billingStatement.findMany({
       where,
       include: {

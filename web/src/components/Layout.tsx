@@ -11,10 +11,19 @@ export function Layout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const location = useLocation();
 
-  const visibleGroups = NAV_GROUPS.map((group) => ({
-    ...group,
-    items: group.items.filter((item) => can(item.permission)),
-  })).filter((group) => group.items.length > 0);
+  const visibleGroups = NAV_GROUPS.map((group) => {
+    // Homeowners only see "My Monthly Dues" under Finance
+    if (group.title === 'Finance' && user?.role.name === 'Homeowner') {
+      return {
+        ...group,
+        items: group.items.filter((item) => item.to === '/billing/my-billing'),
+      };
+    }
+    return {
+      ...group,
+      items: group.items.filter((item) => can(item.permission)),
+    };
+  }).filter((group) => group.items.length > 0);
 
   const current = NAV_GROUPS.flatMap((group) => group.items).find((item) =>
     item.end ? location.pathname === item.to : location.pathname.startsWith(item.to),

@@ -73,7 +73,7 @@ export function BillingDashboard() {
     if (!canView) return;
     setLoading(true);
     setError('');
-    const url = new URL('/api/billing/dashboard', window.location.origin);
+    const url = new URL('/api/dashboard/stats', window.location.origin);
     if (period) url.searchParams.set('period', period);
 
     fetch(url, {
@@ -84,11 +84,20 @@ export function BillingDashboard() {
         return r.json();
       })
       .then((data: any) => {
-        setSummary(data.summary);
-        setTrend(data.monthlyTrend);
-        setAging(data.aging);
-        setStatusDistribution(data.statusDistribution);
-        setStatements(data.recentStatements);
+        setSummary({
+          totalBilled: data.billed ?? 0,
+          totalCollected: data.collectedThisMonth ?? 0,
+          totalOutstanding: data.outstanding ?? 0,
+          totalOverdue: 0,
+          totalPenalties: 0,
+          totalPaidProperties: 0,
+          totalWithOutstanding: 0,
+          collectionEfficiencyRate: data.collectionRate ?? 0,
+        });
+        setTrend(data.monthlyTrend || []);
+        setAging(data.aging || { current: 0, '1-30': 0, '31-60': 0, '61-90': 0, '90+': 0 });
+        setStatusDistribution(data.statusDistribution || {});
+        setStatements(data.recentStatements || []);
       })
       .catch((err) => setError(err instanceof Error ? err.message : 'Unable to load billing dashboard'))
       .finally(() => setLoading(false));
@@ -102,7 +111,7 @@ export function BillingDashboard() {
     );
   }
 
-  const statuses = Object.entries(statusDistribution);
+  const statuses = Object.entries(statusDistribution || {});
 
   return (
     <div>
