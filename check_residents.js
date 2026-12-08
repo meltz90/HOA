@@ -1,0 +1,1 @@
+const { PrismaClient } = require("./node_modules/@prisma/client"); const prisma = new PrismaClient(); prisma.resident.findMany({ select: { id: true, firstName: true, lastName: true, propertyId: true } }).then(u => console.log(JSON.stringify(u, null, 2))).catch(e => console.error(e)).finally(() => prisma.$disconnect());

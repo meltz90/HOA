@@ -1,0 +1,1 @@
+const { PrismaClient } = require("./node_modules/@prisma/client"); const prisma = new PrismaClient(); prisma.resident.findUnique({ where: { userId: "cmxb5shkn002fwe440epfjn1d" } }).then(u => console.log("Found resident:", JSON.stringify(u, null, 2))).catch(e => console.error(e.message)).finally(() => prisma.$disconnect());
